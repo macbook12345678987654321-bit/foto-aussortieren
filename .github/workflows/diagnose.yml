@@ -4,22 +4,27 @@ on:
     paths: ['.github/workflows/diagnose.yml']
 jobs:
   d:
+    strategy: { fail-fast: false, matrix: { teil: [1, 2, 3, 4] } }
     runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
           mac/bauen.sh; rm -rf "Fotos aussortieren.app"; cp -R "mac/bau/Fotos aussortieren.app" .
-          for n in 1 2 3 4 5 6 7 8 9 10; do
+          for n in 1 2 3; do
             if [ $((n % 2)) = 0 ]; then b=Always; else b=WhenScrolling; fi; defaults write -g AppleShowScrollBars -string $b
             rm -f k.log s.txt
             if [ $n = 1 ]; then ("Fotos aussortieren.app/Contents/MacOS/FotosAussortieren" --selbsttest - > k.log 2>&1 &) ; else open --stdout "$PWD/k.log" --stderr "$PWD/k.log" "Fotos aussortieren.app" --args --selbsttest -; fi
-            for i in $(seq 75); do sleep 1; grep -qE 'bestanden|FEHLER' k.log 2>/dev/null && break; done
+            alt=""; still=0; t0=$SECONDS
+            while [ $((SECONDS - t0)) -lt 200 ] && [ $still -lt 40 ]; do
+              sleep 1; grep -qE 'bestanden|FEHLER' k.log 2>/dev/null && break
+              neu=$(wc -c < k.log 2>/dev/null || true); if [ "$neu" = "$alt" ]; then still=$((still + 1)); else still=0; alt=$neu; fi
+            done; i=$((SECONDS - t0))
             echo "Lauf $n ($b): nach $i s: $(tail -1 k.log)"
             p=$(pgrep -x FotosAussortieren) || continue
-            grep -q bestanden k.log && { sleep 2; pkill -x FotosAussortieren; continue; }
+            grep -q bestanden k.log && { sleep 2; pkill -x FotosAussortieren || true; continue; }
             sample $p 1 -file s.txt >/dev/null 2>&1; echo "HAENGT"; sed -n '/Sort by top/,/Binary/p' s.txt | head -25; sed 's/^[ +!:|]*//' s.txt | sed -n '55,130p' | cut -c1-110
             osascript -e 'tell application "System Events" to tell process "Fotos aussortieren" to get entire contents' 2>&1 | tr ',' '\n' | grep -iE 'button|sheet' | tail -12
             osascript -e 'tell application "System Events" to key code 53'; sleep 5; echo "nach Esc: $(tail -1 k.log)"
-            pkill -9 -x FotosAussortieren; sleep 1
+            pkill -9 -x FotosAussortieren || true; sleep 1
           done

@@ -32,7 +32,8 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     private let ablage: Ablage
     /// Neueste zuerst.
     private var fotos: [Foto] = [] { didSet { ordnen() } }
-    private var gemischt: [Foto] = []
+    /// Stellen in `fotos`, zufällig gemischt.
+    private var gemischt: [Int] = []
     private var platz: [String: Int] = [:]
     private var los: [String: UInt32] = [:]
     private var nachId: [String: Foto] = [:]
@@ -66,7 +67,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     private func ordnen() {
         platz = Dictionary(fotos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         for f in fotos where los[f.id] == nil { los[f.id] = .random(in: 0 ... .max) }
-        gemischt = fotos.map { (los[$0.id] ?? 0, $0) }.sorted { $0.0 < $1.0 }.map(\.1)
+        gemischt = fotos.enumerated().map { (los[$1.id] ?? 0, $0) }.sorted { $0 < $1 }.map(\.1)
     }
     /// Die Aufnahmen direkt davor und danach in der ganzen Mediathek, auch schon entschiedene.
     func nachbarn(_ f: Foto) -> (davor: Foto?, danach: Foto?) {
@@ -160,14 +161,15 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
         var l: [Ort: [Foto]] = [.screenshots: [], .videos: [], .gross: [], .unscharf: []]
         var monat: String?
         if case .monat(let m) = ort { monat = m }
-        for f in fotos {
+        var passt = [Bool](repeating: false, count: zufall ? fotos.count : 0)
+        for (stelle, f) in fotos.enumerated() {
             let e = stand.eintraege[f.id], i = wo[f.monat] ?? ms.count
             if i == ms.count { ms.append(Monat(id: f.monat)); wo[f.monat] = i }
             ms[i].alle += 1
             if e == .weg { k.append(f) }
             guard e == nil else { continue }
             ms[i].offen += 1
-            if !zufall, monat == nil || monat == f.monat { s.append(f) }
+            if monat == nil || monat == f.monat { if zufall { passt[stelle] = true } else { s.append(f) } }
             guard !f.favorit else { continue } // Favoriten nie zum Sammellöschen anbieten.
             if f.screenshot { l[.screenshots]?.append(f) }
             if f.video { l[.videos]?.append(f) }
@@ -176,7 +178,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
                 if m.unscharf, !f.video, !f.screenshot { l[.unscharf]?.append(f) }
             }
         }
-        if zufall { s = gemischt.filter { stand.eintraege[$0.id] == nil && (monat == nil || monat == $0.monat) } }
+        if zufall { s = gemischt.compactMap { passt[$0] ? fotos[$0] : nil } }
         for o in [Ort.gross, .videos] { l[o]?.sort { (merkmale[$0.id]?.bytes ?? 0) > (merkmale[$1.id]?.bytes ?? 0) } }
         if let i = s.firstIndex(where: { $0.id == vorn }) { s.insert(s.remove(at: i), at: 0) }
         monatsListe = ms; korb = k; stapel = s; listen = l

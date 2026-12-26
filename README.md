@@ -18,16 +18,45 @@ Läuft offline, ohne Konto, ohne Werbung, ohne Abo. Die Fotos verlassen dein Ger
 
 Braucht macOS 13 oder neuer.
 
-1. [Mac-App unter Actions](../../actions/workflows/mac.yml) öffnen, den obersten grünen Lauf anklicken und unten **Fotos-aussortieren-Mac** laden (bei GitHub angemeldet sein).
-2. Entpacken und die App in den Ordner „Programme“ ziehen.
-3. Beim ersten Öffnen warnt macOS, weil die App nicht bei Apple angemeldet ist. Dann: **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**.
-4. Zugriff auf Fotos erlauben.
+```
+git clone https://github.com/macbook12345678987654321-bit/foto-aussortieren.git
+open "foto-aussortieren/Fotos aussortieren.app"
+```
 
-Bedienung: Pfeiltasten ← →, ziehen oder mit zwei Fingern wischen. ⌘Z macht rückgängig. Der Papierkorb löscht erst nach deiner Bestätigung.
+Oder im Finder auf **Fotos aussortieren** doppelklicken. Danach den Zugriff auf Fotos erlauben, fertig. Du kannst die App auch in den Ordner „Programme“ ziehen.
 
-Wer der fertigen Datei nicht traut, baut sie selbst: `mac/bauen.sh` (braucht Apples Befehlszeilenwerkzeuge). Mit erfundenen Bildern ausprobieren: `"mac/bau/Fotos aussortieren.app/Contents/MacOS/FotosAussortieren" --probe`
+Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt macOS, weil die App nicht bei Apple angemeldet ist. Dann hilft Systemeinstellungen → Datenschutz & Sicherheit → **Dennoch öffnen**.
 
-GitHub baut die App bei jeder Änderung neu, prüft Regeln und Ablauf mit erfundenen Fotos und startet sie einmal. **Mit einer echten Mediathek ist sie noch nicht getestet.** Nach einer neuen Fassung kann macOS erneut nach dem Zugriff fragen. Deine Entscheidungen bleiben erhalten.
+### Was sie kann
+
+| Bereich | Was passiert |
+|---|---|
+| **Alle durchwischen** | Links Papierkorb, rechts behalten: Pfeiltasten, ziehen oder zwei Finger. Auch nach Monaten |
+| **Duplikate** | Gleiche Bilder in der ganzen Mediathek, auch verkleinerte Kopien. Alles außer dem besten ist vorgemerkt |
+| **Ähnliche** | Fast gleiche Fotos, höchstens 10 Minuten auseinander. Vergleich in drei Stufen: streng, normal, locker |
+| **Screenshots, Videos, Große Dateien** | Einzeln, als Bereich (⇧) oder alle auswählen |
+| **Vielleicht unscharf** | Nur ein Hinweis, bitte selbst ansehen |
+| **Papierkorb** | Alles prüfen, einzelne retten, dann gesammelt löschen |
+
+- ⌘Z macht jeden Schritt rückgängig, auch das Sammeln vieler Fotos.
+- Als „bestes“ gilt: Favorit, dann höhere Auflösung, dann Schärfe, dann Dateigröße.
+- Favoriten werden nie zum Löschen vorgeschlagen.
+- Gelöscht wird nur aus dem Papierkorb: Die App fragt nach, danach fragt macOS. Gelöschte Fotos liegen normalerweise noch 30 Tage in Fotos unter „Zuletzt gelöscht“. **Mit iCloud-Fotos verschwinden sie auf allen Geräten.**
+- Alles wird auf dem Mac berechnet, nichts wird hochgeladen. Der erste Durchgang dauert bei großen Mediatheken länger, danach kommen nur neue Fotos dazu.
+
+### Grenzen
+
+- Fotos, die nur in iCloud liegen und keine Vorschau auf dem Mac haben, werden nicht verglichen. Durchwischen geht trotzdem.
+- Ähnliche Fotos mit stark geändertem Bildausschnitt werden nicht immer erkannt.
+- Dateigrößen sind ungefähr.
+
+### Selbst bauen und testen
+
+```
+mac/bauen.sh         # baut nach mac/bau/ (braucht Apples Befehlszeilenwerkzeuge)
+mac/bauen.sh test    # prüft Regeln und Ablauf mit erfundenen Fotos
+"Fotos aussortieren.app/Contents/MacOS/FotosAussortieren" --probe    # ausprobieren mit erfundenen Bildern
+```
 
 # Web-App fürs iPhone
 
@@ -97,7 +126,8 @@ Web-App: nur HTML, CSS und JavaScript, ohne Build und ohne fremde Bibliotheken, 
 | `js/bilder.js` | Fotos einlesen und verkleinern (höchstens 1600 Pixel) |
 | `js/speicher.js` | IndexedDB, nur auf dem Gerät |
 | `sw.js` | Offline-Betrieb und Updates |
-| `mac/` | Mac-App in Swift. `Kern.swift` Regeln, `Mediathek.swift` Zugriff auf Fotos, `Modell.swift` Ablauf, `Ansichten.swift` Oberfläche |
+| `mac/` | Mac-App in Swift. `Kern.swift` Regeln und Speicher, `Vergleich.swift` Bildvergleich, `Mediathek.swift` Zugriff auf Fotos, `Modell.swift` Ablauf, `Ansichten.swift` und `Kategorien.swift` Oberfläche |
+| `Fotos aussortieren.app` | Fertige Mac-App, gebaut von GitHub aus `mac/` |
 
 **Bei jeder Änderung** die Nummer in `js/version.js` **und** `sw.js` erhöhen, sonst bekommt das iPhone die neue Fassung nicht. Neue Dateien in die Liste in `sw.js` eintragen.
 

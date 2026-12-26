@@ -23,7 +23,13 @@ Stand Dezember 2026. Grundlage sind Suchergebnisse mit App-Store-Texten und Verg
 | Behaltenes nicht erneut zeigen | App merkt sich Name und Aufnahmezeit |
 | Einfaches, schnelles Wischen | Eine Karte, zwei Richtungen, dazu Knöpfe |
 
-Weggelassen: Abo, Limits, Werbung, Konto, automatische Suche nach ähnlichen Fotos.
+Nur in der Mac-App: Gruppen für Duplikate, ähnliche Fotos, Screenshots, Videos, große und unscharfe Dateien, mit Vorschlag für das beste Bild.
+
+Weggelassen: Abo, Limits, Werbung, Konto.
+
+### Wie die Mac-App Bilder vergleicht
+
+Jedes Bild wird auf 24 × 24 Helligkeiten und 4 × 4 Farben verkleinert, daraus entstehen 112 Ja/Nein-Werte. Die Grenzwerte sind an 17 frei verfügbaren Beispielfotos mit künstlich veränderten Fassungen eingestellt. Bei „Normal“ wurden 88 % der leicht und 53 % der mittel verschobenen Fassungen erkannt und kein fremdes Motiv verwechselt. Das ist eine kleine Stichprobe, deine Fotos können sich anders verhalten.
 
 ## Warum der Umweg über Kurzbefehle?
 

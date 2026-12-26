@@ -1,0 +1,33 @@
+name: Mac-App
+on:
+  push:
+    paths: ['mac/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bauen:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prüfen und bauen
+        run: |
+          set -o pipefail
+          melden() { tee "$1.log" || true; }
+          mac/bauen.sh test 2>&1 | melden test || { grep -E 'error' test.log | head -9 | sed 's/^/::error::/'; exit 1; }
+          mac/bauen.sh 2>&1 | melden bau || { grep -E 'error' bau.log | head -9 | sed 's/^/::error::/'; exit 1; }
+      - name: Start mit erfundenen Bildern
+        run: |
+          app="mac/bau/Fotos aussortieren.app"
+          codesign --verify --strict "$app"
+          "$app/Contents/MacOS/FotosAussortieren" --probe & pid=$!
+          sleep 8
+          kill -0 $pid || { echo "::error::Die App ist beim Start abgestürzt"; exit 1; }
+          screencapture -x bild.png || true
+          kill $pid
+      - run: ditto -c -k --keepParent "mac/bau/Fotos aussortieren.app" Fotos-aussortieren.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: Fotos-aussortieren-Mac, path: Fotos-aussortieren.zip }
+      - uses: actions/upload-artifact@v4
+        with: { name: bildschirmfoto, path: bild.png, if-no-files-found: ignore }

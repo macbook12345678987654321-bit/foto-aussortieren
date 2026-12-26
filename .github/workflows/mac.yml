@@ -35,9 +35,11 @@ jobs:
         run: |
           mac/bauen.sh echttest
           for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
-            sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,flags) VALUES ('kTCCServicePhotos','io.github.foto-aussortieren.test',0,2,3,2,0);" || true
+            sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,flags) VALUES ('kTCCServicePhotos','io.github.foto-aussortieren.test',0,2,3,2,0),('kTCCServicePhotos','io.github.foto-aussortieren',0,2,3,2,0);" || true
           done
-          open -a Photos; sleep 15; screencapture -x bilder/photos.png
+          open -a Photos; sleep 12
+          for n in "Get Started" "Not Now" "Continue"; do osascript -e "tell application \"System Events\" to tell process \"Photos\" to click button \"$n\" of window 1" || true; sleep 4; done
+          screencapture -x bilder/20-apple-fotos.png
           ls -la ~/Pictures || true
           osascript -e 'tell application "System Events" to tell process "Photos" to get entire contents of window 1' 2>&1 | tr ',' '\n' | grep -i button | head -20 || true
           osascript -e 'quit app "Photos"' || true
@@ -60,10 +62,13 @@ jobs:
             delay 1
           end repeat
           S
-          ( osascript klick.scpt || true ) > klick.log 2>&1 &
-          ( sleep 45; screencapture -x bilder/echt.png ) &
+          touch echt.log
+          ( until grep -q LOESCHEN echt.log; do sleep 1; done; sleep 6; screencapture -x bilder/21-macos-nachfrage.png; osascript klick.scpt || true ) > klick.log 2>&1 &
           CI=true open -W --stdout echt.log --stderr echt.log --env CI=true mac/bau/Echttest.app || true
           cat echt.log klick.log
+          open "mac/bau/Fotos aussortieren.app"; sleep 12; screencapture -x bilder/22-app-mit-echter-mediathek.png
+          pgrep -x FotosAussortieren >/dev/null || { echo "error: App mit echter Mediathek abgestürzt"; exit 1; }
+          pkill -x FotosAussortieren || true
           grep -q "Echttest bestanden" echt.log
       - name: Ergebnisse ablegen
         if: (success() || failure()) && github.ref != 'refs/heads/main'

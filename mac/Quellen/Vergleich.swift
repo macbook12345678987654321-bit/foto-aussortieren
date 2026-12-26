@@ -90,10 +90,10 @@ struct Vergleichsbild {
             let p = Double(foto.breite) / Double(foto.hoehe), q = Double(o.foto.breite) / Double(o.foto.hoehe)
             if abs(p - q) / max(p, q) > 0.02 { return false }
         }
-        guard farbAbstand(o) <= 3 else { return false }
+        guard farbAbstand(o) <= 1.5 else { return false }
         var summe = 0
-        for i in 0..<576 { let d = abs(Int(grau[i]) - Int(o.grau[i])); if d > 22 { return false }; summe += d }
-        return Double(summe) / 576 <= 2
+        for i in 0..<576 { let d = abs(Int(grau[i]) - Int(o.grau[i])); if d > 12 { return false }; summe += d }
+        return Double(summe) / 576 <= 1.2
     }
     func aehnlich(_ o: Vergleichsbild, _ s: Strenge) -> Bool { abstand(o) <= s.rawValue && farbAbstand(o) <= Double(s.rawValue) }
 }

@@ -44,16 +44,56 @@ final class Helfer: NSObject, NSApplicationDelegate {
                 try? p.run(); p.waitUntilExit()
                 pruefe(NSApp.windows.contains { $0.isVisible }, "Seite \(name)")
             }
-            for (o, n) in [(Ort.uebersicht, "1-uebersicht"), (.duplikate, "2-duplikate"), (.aehnlich, "3-aehnlich"), (.screenshots, "4-screenshots"), (.videos, "5-videos"), (.gross, "6-gross"), (.unscharf, "7-unscharf"), (.alle, "8-wischen")] { await zeige(o, n) }
+            @MainActor func knips(_ name: String) {
+                let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                p.arguments = ["-x", "\(ordner)/\(name).png"]; try? p.run(); p.waitUntilExit()
+            }
+            // Echte Tasten- und Mausereignisse. Orte als Anteil des Fensters, von links oben.
+            @MainActor func taste(_ code: UInt16, _ zeichen: String, _ mods: NSEvent.ModifierFlags = []) async {
+                guard let w = NSApp.windows.first(where: { $0.isVisible }) else { return }
+                w.makeKeyAndOrderFront(nil)
+                for art in [NSEvent.EventType.keyDown, .keyUp] { if let e = NSEvent.keyEvent(with: art, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: zeichen, charactersIgnoringModifiers: zeichen, isARepeat: false, keyCode: code) { NSApp.postEvent(e, atStart: false) } }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
+            @MainActor func maus(_ art: NSEvent.EventType, _ x: Double, _ y: Double) async {
+                guard let w = NSApp.windows.first(where: { $0.isVisible }) else { return }
+                let o = NSPoint(x: w.frame.width * x, y: w.frame.height * (1 - y))
+                if let e = NSEvent.mouseEvent(with: art, location: o, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: art == .leftMouseUp ? 0 : 1) { NSApp.postEvent(e, atStart: false) }
+                try? await Task.sleep(nanoseconds: 60_000_000)
+            }
+            @MainActor func klick(_ x: Double, _ y: Double) async { await maus(.leftMouseDown, x, y); await maus(.leftMouseUp, x, y); try? await Task.sleep(nanoseconds: 500_000_000) }
+            for (o, n) in [(Ort.uebersicht, "01-uebersicht"), (.duplikate, "02-duplikate"), (.aehnlich, "03-aehnlich"), (.videos, "05-videos"), (.gross, "06-gross"), (.unscharf, "07-unscharf"), (.alle, "08-wischen")] { await zeige(o, n) }
+
+            let links = String(UnicodeScalar(NSLeftArrowFunctionKey) ?? " "), rechts = String(UnicodeScalar(NSRightArrowFunctionKey) ?? " "), offen = m.stapel.count
+            await taste(123, links); pruefe(m.korb.count == 1 && m.stapel.count == offen - 1, "Taste ← legt in den Papierkorb")
+            await taste(124, rechts); pruefe(m.korb.count == 1 && m.stapel.count == offen - 2, "Taste → behält")
+            await taste(6, "z", .command); await taste(6, "z", .command); pruefe(m.korb.isEmpty && m.stapel.count == offen, "⌘Z macht beides rückgängig")
+            await maus(.leftMouseDown, 0.65, 0.5); for i in 1...8 { await maus(.leftMouseDragged, 0.65 - Double(i) * 0.03, 0.5) }
+            try? await Task.sleep(nanoseconds: 300_000_000); knips("09-ziehen-links")
+            await maus(.leftMouseUp, 0.41, 0.5); try? await Task.sleep(nanoseconds: 400_000_000)
+            pruefe(m.korb.count == 1, "Mit der Maus nach links ziehen legt in den Papierkorb")
+            await maus(.leftMouseDown, 0.5, 0.5); for i in 1...8 { await maus(.leftMouseDragged, 0.5 + Double(i) * 0.03, 0.5) }; await maus(.leftMouseUp, 0.74, 0.5); try? await Task.sleep(nanoseconds: 400_000_000)
+            pruefe(m.korb.count == 1 && m.stapel.count == offen - 2, "Mit der Maus nach rechts ziehen behält")
+            m.zurueck(); m.zurueck()
+
+            await zeige(.screenshots, "04-screenshots")
+            let schirm = m.listen[.screenshots]?.count ?? 0
+            await klick(0.40, 0.38); knips("10-ausgewaehlt")
+            await klick(0.90, 0.955); pruefe(m.korb.count == 1 && m.listen[.screenshots]?.count == schirm - 1, "Bild anklicken und in den Papierkorb legen")
+            await klick(0.35, 0.955); knips("11-alle-ausgewaehlt")
+            await klick(0.90, 0.955); pruefe(m.korb.count == schirm && m.listen[.screenshots]?.isEmpty == true, "Alle auswählen und in den Papierkorb legen")
+            m.zurueck(); m.zurueck(); pruefe(m.korb.isEmpty, "Sammelschritt rückgängig")
+
             for i in 0..<30 { m.entscheide(i % 3 == 0 ? .weg : .behalten); if i % 5 == 0 { m.zurueck() }; try? await Task.sleep(nanoseconds: 15_000_000) }
             m.markiere((m.gruppen[.duplikate] ?? []).flatMap { m.vorschlag($0) }, .weg)
-            await zeige(.korb, "9-papierkorb")
+            await zeige(.korb, "12-papierkorb")
+            await klick(0.64, 0.955); knips("13-nachfrage"); pruefe(m.gesamt > 0 && !m.korb.isEmpty, "Knopf Löschen fragt erst nach"); await taste(53, "\u{1b}")
             let vorher = m.gesamt, n = m.korb.count
             pruefe(n > 0, "Papierkorb gefüllt")
             await m.loeschen(); m.meldung = nil
             pruefe(m.korb.isEmpty && m.gesamt == vorher - n, "Löschen")
             for x in m.monatsListe { m.ort = .monat(x.id); try? await Task.sleep(nanoseconds: 40_000_000) }
-            await zeige(.uebersicht, "10-danach")
+            await zeige(.uebersicht, "14-danach")
             print("Selbsttest bestanden."); fflush(stdout)
             NSApp.terminate(nil)
         }

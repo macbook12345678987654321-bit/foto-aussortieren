@@ -32,7 +32,7 @@ import Photos
             let b = await foto.bild(m.stapel[0].id, seite: 1200); pruefe(b != nil, "Großes Bild laden")
             let ziel = (m.gruppen[.duplikate] ?? []).flatMap { m.vorschlag($0) }.filter { !vorher.contains($0) }
             m.markiere(ziel, .weg)
-            print("LOESCHEN"); fflush(stdout)
+            print("LOESCHEN \(m.korb.count)"); fflush(stdout)
             await m.loeschen()
             print("     \(m.meldung ?? "")")
             let danach = Set(await foto.laden().map(\.id))

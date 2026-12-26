@@ -170,7 +170,7 @@ struct Nachbar: View {
                 Button { zeigen(f) } label: {
                     Bild(id: f.id, seite: 600).id(f.id).frame(maxWidth: .infinity, maxHeight: 260).contentShape(Rectangle())
                         .overlay(alignment: .topLeading) { if m.gehoertZu(f, zu) { Text("Ähnlich").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(.orange, in: Capsule()).padding(4) } }
-                }.buttonStyle(.plain).disabled(!klickbar).help(klickbar ? "Groß ansehen" : "")
+                }.buttonStyle(.plain).allowsHitTesting(klickbar).help(klickbar ? "Groß ansehen" : "")
                 switch m.stand.eintraege[f.id] {
                 case .behalten: Label("Behalten", systemImage: "checkmark").font(.caption).foregroundStyle(.green)
                 case .weg: Label("Löschauswahl", systemImage: "trash").font(.caption).foregroundStyle(.red)

@@ -96,7 +96,7 @@ final class Helfer: NSObject, NSApplicationDelegate {
 
             for i in 0..<30 { m.entscheide(i % 3 == 0 ? .weg : .behalten); if i % 5 == 0 { m.zurueck() }; try? await Task.sleep(nanoseconds: 15_000_000) }
             m.markiere((m.gruppen[.duplikate] ?? []).flatMap { m.vorschlag($0) }, .weg)
-            await zeige(.korb, "12-papierkorb")
+            await zeige(.korb, "12-loeschauswahl")
             await klick(0.64, 0.955); knips("13-nachfrage"); pruefe(m.gesamt > 0 && !m.korb.isEmpty, "Knopf Löschen fragt erst nach"); await taste(53, "\u{1b}")
             let vorher = m.gesamt, n = m.korb.count
             pruefe(n > 0, "Löschauswahl gefüllt")

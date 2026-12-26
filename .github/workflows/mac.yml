@@ -27,8 +27,9 @@ jobs:
           "mac/bau/Fotos aussortieren.app/Contents/MacOS/FotosAussortieren" --selbsttest "$PWD/bilder" & pid=$!
           ( sleep 150; kill -9 $pid ) 2>/dev/null & 
           wait $pid
+      # Auf GitHubs Macs hängt Apple Fotos schon beim ersten Start. Deshalb nur von Hand anstoßen, wenn sich das ändert.
       - name: Echte Fotos-Mediathek
-        if: success() || failure()
+        if: github.event_name == 'workflow_dispatch'
         run: |
           mac/bauen.sh echttest
           for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
@@ -88,3 +89,14 @@ jobs:
             git commit -qm "Testergebnis ${{ matrix.mac }}"; git push -q origin "HEAD:$GITHUB_REF_NAME" && break
             sleep $((i * 3))
           done
+      - name: Frisch klonen und aus dem Klon testen
+        if: matrix.mac == 'macos-26-intel' && github.ref != 'refs/heads/main'
+        run: |
+          cd "$RUNNER_TEMP"; git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" klon
+          app="klon/Fotos aussortieren.app"; mkdir -p klonbilder
+          codesign --verify --strict "$app" && echo "ok   Klon: Signatur gültig"
+          if xattr -r "$app" | grep -q quarantine; then echo "error: Quarantäne"; exit 1; else echo "ok   Klon: keine Quarantäne, also keine Warnung"; fi
+          open -W --stdout klon.log --stderr klon.log "$app" --args --selbsttest "$PWD/klonbilder" & pid=$!
+          ( sleep 150; pkill -9 -x FotosAussortieren ) & 
+          wait $pid || true
+          cat klon.log; grep -q "Selbsttest bestanden" klon.log && echo "ok   Klon: App per Doppelklick-Weg gestartet und alles bestanden"

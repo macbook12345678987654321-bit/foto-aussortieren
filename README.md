@@ -44,6 +44,12 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 - **Zwei Schritte:** Markieren löscht nichts. Gelöscht wird erst in der Löschauswahl: Die App fragt nach, danach fragt macOS. Gelöschte Fotos liegen normalerweise noch 30 Tage in Fotos unter „Zuletzt gelöscht“. **Mit iCloud-Fotos verschwinden sie auf allen Geräten.**
 - Alles wird auf dem Mac berechnet, nichts wird hochgeladen. Der erste Durchgang dauert bei großen Mediatheken länger, danach kommen nur neue Fotos dazu.
 
+### Was getestet ist
+
+GitHub prüft bei jeder Änderung auf einem echten Mac (macOS 26, Intel) mit **erfundenen Bildern**: alle Regeln, 50.000 Aufnahmen, kaputte Dateien, leere Mediathek, jede Seite, Pfeiltasten, ⌘Z, Ziehen, Anklicken, Sammelauswahl, Nachfrage und Löschen. Bildschirmfotos: [mac/nachweis](mac/nachweis).
+
+**Nicht getestet:** das Löschen in einer echten Fotos-Mediathek, das Abspielen von Videos, Wischen auf dem Trackpad und Macs mit Apple-Chip (die App enthält eine Fassung dafür). Fang deshalb mit zwei unwichtigen Screenshots an.
+
 ### Grenzen
 
 - Fotos, die nur in iCloud liegen und keine Vorschau auf dem Mac haben, werden nicht verglichen. Durchwischen geht trotzdem.

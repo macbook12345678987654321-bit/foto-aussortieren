@@ -1,0 +1,42 @@
+name: Apple-Chip
+# Prüft genau die App, die im Repo liegt, auf einem Mac mit Apple-Chip.
+on:
+  push:
+    paths: ['.github/workflows/apple-chip.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apple-chip:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26, macos-latest]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 15
+    steps:
+      - name: Frisch klonen
+        run: |
+          sw_vers; uname -m; sysctl -n machdep.cpu.brand_string
+          [ "$(uname -m)" = arm64 ] || { echo "error: kein Apple-Chip"; exit 1; }
+          git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" klon
+          app="klon/Fotos aussortieren.app"
+          codesign --verify --strict "$app" && echo "ok   Signatur gültig"
+          lipo -info "$app/Contents/MacOS/FotosAussortieren"
+          shasum -a 256 "$app/Contents/MacOS/FotosAussortieren"
+      - name: Regeln und Ablauf
+        timeout-minutes: 6
+        run: cd klon && mac/bauen.sh test
+      - name: Oberfläche, dreimal
+        if: success() || failure()
+        run: |
+          app="klon/Fotos aussortieren.app"
+          for n in 1 2 3; do
+            rm -f k.log; open -W --stdout k.log --stderr k.log "$app" --args --selbsttest - & pid=$!
+            sleep 6; p=$(pgrep -x FotosAussortieren || true)
+            [ -n "$p" ] && { sysctl -n sysctl.proc_translated 2>/dev/null; vmmap "$p" 2>/dev/null | grep -m1 'Code Type' || true; }
+            ( sleep 180; pkill -9 -x FotosAussortieren ) & w=$!
+            wait $pid || true; kill $w 2>/dev/null || true
+            cat k.log; grep -q "Selbsttest bestanden" k.log && echo "ok   Lauf $n bestanden" || { echo "error: Lauf $n"; exit 1; }
+          done
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i FotosAus && { echo "error: Absturzbericht"; exit 1; } || echo "ok   kein Absturzbericht"

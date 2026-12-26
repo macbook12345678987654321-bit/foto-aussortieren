@@ -1,0 +1,41 @@
+# Recherche: Wie machen es die anderen?
+
+Stand Dezember 2026. Grundlage sind Suchergebnisse mit App-Store-Texten und Vergleichsartikeln, keine eigenen Tests der Apps. Einige Vergleiche stammen von Anbietern eigener Foto-Apps. Preise können sich geändert haben.
+
+## Marktüberblick
+
+| App | Bedienung | Löschen | Preis |
+|---|---|---|---|
+| [Swipewipe](https://magazine.babelgum.com/swipewipe-review/) | Monat für Monat wischen, Fotos für später merken | erst nach einer Übersicht zum Bestätigen, dann „Zuletzt gelöscht“ | begrenzt kostenlos, Werbung, Abo |
+| [Slidebox](https://apps.apple.com/us/app/slidebox-photo-cleaner-app/id984305203) | hoch wischen löscht, Alben antippen, Rückgängig | eigener Papierkorb, den man leert | Abo |
+| [Gallery Cleaner Swipe](https://apps.apple.com/us/app/-/id6762485184) | wischen, Rückgängig, Gruppen für Screenshots und Doppelte | Ablage zum Prüfen vor dem Löschen | nicht ermittelt |
+| [Swipe & Tidy](https://apps.apple.com/app/id6761130588) | wischen | nicht ermittelt | 50 Wischer am Tag frei, sonst 2,99 $ pro Woche, 19,99 $ pro Jahr oder 29,99 $ einmalig |
+
+**Beschwerden** in [gesammelten Nutzerbewertungen zu Swipewipe](https://justuseapp.com/en/app/1583884012/swipewipe/reviews): ungewollte Abbuchungen und Abo-Zwang. Ein Update, das das Wischen durch langsames Scrollen ersetzte, [verärgerte Nutzer](https://kimola.com/reports/unlock-user-insights-on-photo-cleaner-swipewipe-update-app-store-us-147746).
+
+## Was übernommen wurde
+
+| Idee | In dieser App |
+|---|---|
+| Erst vormerken, dann gesammelt bestätigen | Papierkorb mit Übersicht, einzelne Fotos rettbar |
+| Rückgängig | Pfeil in der Mitte, beliebig viele Schritte, auch nach Neustart |
+| Monatsweise arbeiten mit Fortschritt | Monatsliste auf der Startseite |
+| Behaltenes nicht erneut zeigen | App merkt sich Name und Aufnahmezeit |
+| Einfaches, schnelles Wischen | Eine Karte, zwei Richtungen, dazu Knöpfe |
+
+Weggelassen: Abo, Limits, Werbung, Konto, automatische Suche nach ähnlichen Fotos.
+
+## Warum der Umweg über Kurzbefehle?
+
+Native Apps dürfen über iOS direkt auf die Mediathek zugreifen. Web-Apps nicht:
+
+- Safari unterstützt die Datei-Schnittstelle zum Öffnen und Ändern echter Dateien [nicht](https://developer.chrome.com/articles/file-system-access/). Es gibt nur einen [abgeschotteten eigenen Speicher](https://web.dev/learn/pwa/os-integration).
+- Fotos muss man im Auswahlfenster [selbst markieren](https://developer.apple.com/forums/thread/816515). Die App bekommt davon Kopien.
+
+Kurzbefehle kann Fotos suchen und löschen. Das offene Projekt [photo-curator](https://github.com/TFL600/photo-curator) nutzt ebenfalls eine Wisch-Oberfläche mit Kurzbefehl. Laut Suchergebnis (das Projekt selbst wurde nicht gelesen) sind Dateinamen dort das Problem: Eine Liste mit 229 Namen traf 257 Fotos, unter anderem durch Live Photos, bearbeitete Kopien und erneut importierte Bilder. Daher Zahlenvergleich, kleine Pakete und „Von Hand löschen“.
+
+Weitere Stolperfalle: Steht `image/heic` in der Auswahl, benennt Safari Fotos laut [Apple-Forum](https://developer.apple.com/forums/thread/743049) in `tempImage….heic` um. Die App fragt deshalb nur nach `image/*`.
+
+## Wenn der Umweg stört
+
+Die Alternative ist eine native iPhone-App. Sie könnte die ganze Mediathek direkt lesen und mit einer einzigen Nachfrage löschen, bräuchte aber Xcode auf dem Mac und ein Apple-Entwicklerkonto oder regelmäßiges Neuinstallieren. Über GitHub Pages ließe sie sich nicht verteilen.

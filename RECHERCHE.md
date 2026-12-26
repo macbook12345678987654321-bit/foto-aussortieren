@@ -36,6 +36,9 @@ Kurzbefehle kann Fotos suchen und löschen. Das offene Projekt [photo-curator](h
 
 Weitere Stolperfalle: Steht `image/heic` in der Auswahl, benennt Safari Fotos laut [Apple-Forum](https://developer.apple.com/forums/thread/743049) in `tempImage….heic` um. Die App fragt deshalb nur nach `image/*`.
 
-## Wenn der Umweg stört
+## Direkt auf die Mediathek zugreifen
 
-Die Alternative ist eine native iPhone-App. Sie könnte die ganze Mediathek direkt lesen und mit einer einzigen Nachfrage löschen, bräuchte aber Xcode auf dem Mac und ein Apple-Entwicklerkonto oder regelmäßiges Neuinstallieren. Über GitHub Pages ließe sie sich nicht verteilen.
+Native Apps nutzen Apples PhotoKit: ganze Mediathek, eindeutige Kennung je Foto, eine Nachfrage beim Löschen.
+
+- **Mac:** umgesetzt, liegt in `mac/`. Läuft ohne Entwicklerkonto, nur mit einer Warnung beim ersten Öffnen.
+- **iPhone:** technisch genauso möglich. Apple lässt eigene Apps aber nur über Xcode aufs Gerät. Mit kostenlosem Apple-Account läuft die Installation nach 7 Tagen ab und muss erneuert werden. Dauerhaft geht es mit dem Entwicklerprogramm (99 $ im Jahr). Über GitHub Pages ist es nicht möglich.

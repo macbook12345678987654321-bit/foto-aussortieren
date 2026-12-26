@@ -1,8 +1,35 @@
 # Fotos aussortieren
 
-Handy-App zum Aufräumen der Fotos: nach **rechts** wischen behält, nach **links** wischen legt in den Papierkorb. Gelöscht wird erst, wenn du den Papierkorb geprüft und bestätigt hast.
+App zum Aufräumen der Fotos: nach **rechts** wischen behält, nach **links** wischen legt in den Papierkorb. Gelöscht wird erst, wenn du den Papierkorb geprüft und bestätigt hast.
 
-Läuft offline, ohne Konto, ohne Werbung, ohne Abo. Die Fotos verlassen das Handy nicht.
+Läuft offline, ohne Konto, ohne Werbung, ohne Abo. Die Fotos verlassen dein Gerät nicht.
+
+## Zwei Fassungen
+
+| | Mac-App | Web-App fürs iPhone |
+|---|---|---|
+| Fotos | ganze Mediathek, auch Videos | nur was du auswählst, keine Videos |
+| Löschen | direkt, mit Nachfrage von macOS | über einen selbst gebauten Kurzbefehl |
+| Erkennung | eindeutige Kennung je Foto | Dateiname, kann doppelt vorkommen |
+
+**Empfehlung: die Mac-App.** Mit eingeschalteten iCloud-Fotos gilt jede Löschung auch auf dem iPhone.
+
+## Mac-App
+
+Braucht macOS 13 oder neuer.
+
+1. [Mac-App unter Actions](../../actions/workflows/mac.yml) öffnen, den obersten grünen Lauf anklicken und unten **Fotos-aussortieren-Mac** laden (bei GitHub angemeldet sein).
+2. Entpacken und die App in den Ordner „Programme“ ziehen.
+3. Beim ersten Öffnen warnt macOS, weil die App nicht bei Apple angemeldet ist. Dann: **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**.
+4. Zugriff auf Fotos erlauben.
+
+Bedienung: Pfeiltasten ← →, ziehen oder mit zwei Fingern wischen. ⌘Z macht rückgängig. Der Papierkorb löscht erst nach deiner Bestätigung.
+
+Wer der fertigen Datei nicht traut, baut sie selbst: `mac/bauen.sh` (braucht Apples Befehlszeilenwerkzeuge). Mit erfundenen Bildern ausprobieren: `"mac/bau/Fotos aussortieren.app/Contents/MacOS/FotosAussortieren" --probe`
+
+GitHub baut die App bei jeder Änderung neu, prüft Regeln und Ablauf mit erfundenen Fotos und startet sie einmal. **Mit einer echten Mediathek ist sie noch nicht getestet.** Nach einer neuen Fassung kann macOS erneut nach dem Zugriff fragen. Deine Entscheidungen bleiben erhalten.
+
+# Web-App fürs iPhone
 
 ## So läuft es ab
 
@@ -59,7 +86,7 @@ Getestet ist die App in Chromium mit erzeugten Bildern. **Auf einem echten iPhon
 
 ## Aufbau
 
-Nur HTML, CSS und JavaScript, ohne Build und ohne fremde Bibliotheken, wie bei der Workout-App.
+Web-App: nur HTML, CSS und JavaScript, ohne Build und ohne fremde Bibliotheken, wie bei der Workout-App.
 
 | Ort | Inhalt |
 |---|---|
@@ -70,6 +97,7 @@ Nur HTML, CSS und JavaScript, ohne Build und ohne fremde Bibliotheken, wie bei d
 | `js/bilder.js` | Fotos einlesen und verkleinern (höchstens 1600 Pixel) |
 | `js/speicher.js` | IndexedDB, nur auf dem Gerät |
 | `sw.js` | Offline-Betrieb und Updates |
+| `mac/` | Mac-App in Swift. `Kern.swift` Regeln, `Mediathek.swift` Zugriff auf Fotos, `Modell.swift` Ablauf, `Ansichten.swift` Oberfläche |
 
 **Bei jeder Änderung** die Nummer in `js/version.js` **und** `sw.js` erhöhen, sonst bekommt das iPhone die neue Fassung nicht. Neue Dateien in die Liste in `sw.js` eintragen.
 

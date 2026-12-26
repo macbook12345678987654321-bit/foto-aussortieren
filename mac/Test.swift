@@ -12,6 +12,7 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         await m.starten(); await m.warteAufAnalyse()
         pruefe(m.stapel.count == n && m.offenGesamt == n && m.monatsListe.count > 1 && m.merkmale.count == n, "Laden und Untersuchen")
         let d = m.gruppen[.duplikate] ?? [], a = m.gruppen[.aehnlich] ?? []
+        for g in d where g.count != 2 || g[0].breite == g[1].breite { print("     unerwartet: \(g.map { "\((Int($0.id.dropFirst(6)) ?? 0) % 17)/\($0.breite)" })") }
         pruefe(d.count == 16 && d.allSatisfy { $0.count == 2 }, "Alle Duplikate gefunden, keine falschen (\(d.count))")
         pruefe(a.count == 8 && a.allSatisfy { $0.count == 3 }, "Alle ähnlichen gefunden, keine falschen (\(a.map(\.count)))")
         pruefe(d.allSatisfy { g in m.vorschlag(g).count == 1 && !g.contains { $0.favorit && m.vorschlag(g).contains($0.id) } }, "Bestes bleibt, Favorit nie vorgeschlagen")

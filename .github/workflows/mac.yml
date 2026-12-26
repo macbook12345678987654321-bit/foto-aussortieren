@@ -4,7 +4,7 @@ on:
     paths: ['mac/**', '.github/workflows/mac.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write # legt Bildschirmfotos und die geprüfte App in den Arbeits-Branch
 concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
@@ -37,7 +37,10 @@ jobs:
           for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
             sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,flags) VALUES ('kTCCServicePhotos','io.github.foto-aussortieren.test',0,2,3,2,0);" || true
           done
-          open -a Photos; sleep 12; osascript -e 'quit app "Photos"' || true
+          open -a Photos; sleep 15; screencapture -x bilder/photos.png
+          ls -la ~/Pictures || true
+          osascript -e 'tell application "System Events" to tell process "Photos" to get entire contents of window 1' 2>&1 | tr ',' '\n' | grep -i button | head -20 || true
+          osascript -e 'quit app "Photos"' || true
           cat > klick.scpt <<'S'
           repeat 60 times
             tell application "System Events"
@@ -62,12 +65,18 @@ jobs:
           CI=true open -W --stdout echt.log --stderr echt.log --env CI=true mac/bau/Echttest.app || true
           cat echt.log klick.log
           grep -q "Echttest bestanden" echt.log
-      - name: Packen
-        if: success() || failure()
-        run: cd mac/bau && tar czf ../../app.tgz "Fotos aussortieren.app"
-      - uses: actions/upload-artifact@v4
-        if: success() || failure()
-        with: { name: "app-${{ matrix.mac }}", path: app.tgz, if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v4
-        if: success() || failure()
-        with: { name: "bilder-${{ matrix.mac }}", path: bilder, if-no-files-found: ignore }
+      - name: Ergebnisse ablegen
+        if: (success() || failure()) && github.ref != 'refs/heads/main'
+        run: |
+          z="mac/nachweis/${{ matrix.mac }}"; neu="$RUNNER_TEMP/neu"; mkdir -p "$neu"
+          for b in bilder/*.png; do [ -f "$b" ] && sips -Z 1600 -s format jpeg -s formatOptions 70 "$b" --out "$neu/$(basename "$b" .png).jpg" >/dev/null; done
+          if [ "${{ job.status }}" = success ] && [ "${{ matrix.mac }}" = macos-26-intel ]; then cp -R "mac/bau/Fotos aussortieren.app" "$RUNNER_TEMP/"; fi
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q --depth=1 origin "$GITHUB_REF_NAME"; git checkout -qf FETCH_HEAD
+            rm -rf "$z"; mkdir -p "$z"; cp "$neu"/* "$z/" || true
+            if [ -d "$RUNNER_TEMP/Fotos aussortieren.app" ]; then rm -rf "Fotos aussortieren.app"; cp -R "$RUNNER_TEMP/Fotos aussortieren.app" .; git add -f "Fotos aussortieren.app"; fi
+            git add -A "$z"; git diff --cached --quiet && break
+            git commit -qm "Testergebnis ${{ matrix.mac }}"; git push -q origin "HEAD:$GITHUB_REF_NAME" && break
+            sleep $((i * 3))
+          done

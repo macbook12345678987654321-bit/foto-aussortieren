@@ -31,12 +31,12 @@ final class Helfer: NSObject, NSApplicationDelegate {
     static func starten(_ m: Modell) {
         guard let i = CommandLine.arguments.firstIndex(of: "--selbsttest"), CommandLine.arguments.count > i + 1, m.mediathek is ProbeFotos else { return }
         let ordner = CommandLine.arguments[i + 1]
-        Task {
-            func pruefe(_ ok: Bool, _ t: String) { print(ok ? "ok   \(t)" : "FEHLER \(t)"); fflush(stdout); if !ok { exit(1) } }
+        Task { @MainActor in
+            @MainActor func pruefe(_ ok: Bool, _ t: String) { print(ok ? "ok   \(t)" : "FEHLER \(t)"); fflush(stdout); if !ok { exit(1) } }
             while m.laedt { try? await Task.sleep(nanoseconds: 50_000_000) }
             await m.warteAufAnalyse()
             NSApp.activate(ignoringOtherApps: true)
-            func zeige(_ o: Ort, _ name: String) async {
+            @MainActor func zeige(_ o: Ort, _ name: String) async {
                 m.ort = o
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
                 let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")

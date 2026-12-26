@@ -21,7 +21,7 @@ struct Hauptfenster: View {
         }
         .frame(minWidth: 820, minHeight: 580)
         .task { await m.starten() }
-.allowsHitTesting(!m.verdeckt).accessibilityHidden(m.verdeckt)
+        .allowsHitTesting(!m.verdeckt).accessibilityHidden(m.verdeckt)
         .overlay { Davor() }
     }
 }
@@ -41,7 +41,8 @@ struct Davor: View {
                 }
             } else if let b = m.blick {
                 VStack(spacing: 12) {
-                    Karte(foto: b.foto, zug: .zero)
+                    MitNachbarn(foto: b.foto, klickbar: false) { Karte(foto: b.foto, zug: .zero) }
+                    Vergleichszeile(foto: b.foto)
                     HStack {
                         Button(b.nein) { m.blick = nil }.keyboardShortcut(.cancelAction)
                         Button(b.ja) { m.blick = nil; b.tun() }.keyboardShortcut(.defaultAction)
@@ -137,6 +138,62 @@ struct Karte: View {
     }
 }
 
+/// Ein Foto in der Mitte, links die Aufnahme davor, rechts die danach.
+struct MitNachbarn<Mitte: View>: View {
+    @EnvironmentObject var m: Modell
+    let foto: Foto
+    let klickbar: Bool
+    @ViewBuilder let mitte: () -> Mitte
+    var body: some View {
+        GeometryReader { g in
+            let s = min(260, max(110, g.size.width * 0.22)).rounded(.down), n = m.nachbarn(foto)
+            HStack(spacing: 12) {
+                Nachbar(titel: "Davor", foto: n.davor, zu: foto, klickbar: klickbar).frame(width: s, height: g.size.height)
+                mitte().frame(width: max(100, g.size.width - 2 * s - 24), height: g.size.height).zIndex(1)
+                Nachbar(titel: "Danach", foto: n.danach, zu: foto, klickbar: klickbar).frame(width: s, height: g.size.height)
+            }
+        }
+    }
+}
+
+struct Nachbar: View {
+    @EnvironmentObject var m: Modell
+    let titel: String
+    let foto: Foto?
+    let zu: Foto
+    let klickbar: Bool
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(titel).font(.headline)
+            if let f = foto {
+                Text(abstand(f.datum, zu.datum) ?? "Ohne Datum").font(.caption).foregroundStyle(.secondary)
+                Button { zeigen(f) } label: {
+                    Bild(id: f.id, seite: 600).id(f.id).frame(maxWidth: .infinity, maxHeight: 260).contentShape(Rectangle())
+                        .overlay(alignment: .topLeading) { if m.gehoertZu(f, zu) { Text("Ähnlich").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(.orange, in: Capsule()).padding(4) } }
+                }.buttonStyle(.plain).disabled(!klickbar).help(klickbar ? "Groß ansehen" : "")
+                switch m.stand.eintraege[f.id] {
+                case .behalten: Label("Behalten", systemImage: "checkmark").font(.caption).foregroundStyle(.green)
+                case .weg: Label("Löschauswahl", systemImage: "trash").font(.caption).foregroundStyle(.red)
+                case nil: Text("Noch offen").font(.caption).foregroundStyle(.secondary)
+                }
+            } else { Text("Kein weiteres Foto").font(.caption).foregroundStyle(.secondary) }
+        }.lineLimit(1).frame(maxHeight: .infinity)
+    }
+    private func zeigen(_ f: Foto) {
+        let weg = m.stand.eintraege[f.id] == .weg
+        m.blick = Blick(foto: f, nein: "Schließen", ja: weg ? "Doch behalten" : "In die Löschauswahl") { m.markiere([f.id], weg ? .behalten : .weg) }
+    }
+}
+
+struct Vergleichszeile: View {
+    @EnvironmentObject var m: Modell
+    let foto: Foto
+    var body: some View {
+        let v = m.vergleich(foto)
+        Text(v.text).font(.callout.weight(v.letztes ? .bold : .regular)).foregroundStyle(v.letztes ? Color.red : Color.secondary)
+    }
+}
+
 struct Sortieren: View {
     @EnvironmentObject var m: Modell
     @State private var zug = CGSize.zero
@@ -147,9 +204,11 @@ struct Sortieren: View {
                 HStack {
                     Text(f.datum.map { $0.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE"))) } ?? "Ohne Datum").font(.headline)
                     Spacer()
+                    Picker("Reihenfolge", selection: $m.zufall) { Text("Der Reihe nach").tag(false); Text("Zufällig").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                    Spacer()
                     Text("noch \(m.stapel.count)").monospacedDigit().foregroundStyle(.secondary)
                 }
-                ZStack {
+                MitNachbarn(foto: f, klickbar: true) { ZStack {
                     ForEach(Array(m.stapel.prefix(3).enumerated()).reversed(), id: \.element.id) { i, x in
                         Karte(foto: x, zug: i == 0 ? zug : .zero)
                             .offset(x: i == 0 ? zug.width : 0, y: i == 0 ? zug.height * 0.3 : 0)
@@ -159,7 +218,8 @@ struct Sortieren: View {
                             .allowsHitTesting(i == 0)
                     }
                 }
-                .gesture(DragGesture(minimumDistance: 8).onChanged { zug = $0.translation }.onEnded { losgelassen($0.translation) })
+                .gesture(DragGesture(minimumDistance: 8).onChanged { zug = $0.translation }.onEnded { losgelassen($0.translation) }) }
+                Vergleichszeile(foto: f)
                 HStack(spacing: 24) {
                     Button { werfen(.weg) } label: { Label("Löschen vormerken", systemImage: "arrow.left").frame(width: 170) }.tint(.red)
                     Button { m.zurueck() } label: { Label("Rückgängig", systemImage: "arrow.uturn.backward") }.disabled(m.stand.verlauf.isEmpty)

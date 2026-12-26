@@ -22,17 +22,27 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     @Published private(set) var gesamt = 0
     @Published var ort: Ort? = .uebersicht { didSet { if ort != oldValue { rechnen() } } }
     @Published var strenge = Strenge.normal { didSet { if strenge != oldValue { gruppieren() } } }
+    /// Durchwischen in zufälliger Reihenfolge statt nach Datum.
+    @Published var zufall: Bool { didSet { if zufall != oldValue { ablage.zufall = zufall; vorn = nil; rechnen() } } }
     @Published var meldung: String?
     @Published var frage: Frage?
     @Published var blick: Blick?
     var verdeckt: Bool { meldung != nil || frage != nil || blick != nil }
     let mediathek: Mediathek
     private let ablage: Ablage
-    private var fotos: [Foto] = []
+    /// Neueste zuerst.
+    private var fotos: [Foto] = [] { didSet { ordnen() } }
+    private var gemischt: [Foto] = []
+    private var platz: [String: Int] = [:]
+    private var los: [String: UInt32] = [:]
     private var nachId: [String: Foto] = [:]
     private(set) var merkmale: [String: Merkmal] = [:]
     private var uebersprungen: [String: Double] = [:]
-    private var rohGruppen: [Ort: [[String]]] = [:]
+    private var rohGruppen: [Ort: [[String]]] = [:] { didSet {
+        verwandt = [:]
+        for g in rohGruppen.values.joined() { for id in g { verwandt[id, default: []].formUnion(g) } }
+    } }
+    private var verwandt: [String: Set<String>] = [:]
     private var vorn: String?
     private var warten: Task<Void, Never>?
     private var analyse: Task<Void, Never>?
@@ -41,7 +51,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     init(_ m: Mediathek, _ a: Ablage) {
         mediathek = m; ablage = a
         let (s, kaputt) = a.laden()
-        stand = s
+        stand = s; zufall = a.zufall
         if kaputt { meldung = "Der gespeicherte Stand war nicht lesbar und wurde beiseitegelegt. Du fängst neu an, deine Fotos sind unverändert." }
         m.beiAenderung = { [weak self] in Task { @MainActor in self?.geaendert() } }
     }
@@ -50,6 +60,28 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     func bestesFoto(_ g: [Foto]) -> String? { bestes(g, merkmale) }
     /// Vorschlag für eine Gruppe: alles außer dem besten Foto. Favoriten werden nie vorgeschlagen.
     func vorschlag(_ g: [Foto]) -> Set<String> { let b = bestesFoto(g); return Set(g.filter { $0.id != b && !$0.favorit }.map(\.id)) }
+
+    // MARK: Vergleichen
+    /// Jedes Foto behält sein Los, damit die Reihenfolge beim Wischen nicht springt.
+    private func ordnen() {
+        platz = Dictionary(fotos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for f in fotos where los[f.id] == nil { los[f.id] = .random(in: 0 ... .max) }
+        gemischt = fotos.map { (los[$0.id] ?? 0, $0) }.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+    /// Die Aufnahmen direkt davor und danach in der ganzen Mediathek, auch schon entschiedene.
+    func nachbarn(_ f: Foto) -> (davor: Foto?, danach: Foto?) {
+        guard let i = platz[f.id] else { return (nil, nil) }
+        return (i + 1 < fotos.count ? fotos[i + 1] : nil, i > 0 ? fotos[i - 1] : nil)
+    }
+    func gehoertZu(_ a: Foto, _ b: Foto) -> Bool { verwandt[a.id]?.contains(b.id) == true }
+    /// Gibt es noch andere, oder ist das hier das letzte?
+    func vergleich(_ f: Foto) -> (text: String, letztes: Bool) {
+        let andere = (verwandt[f.id] ?? []).filter { $0 != f.id && nachId[$0] != nil }
+        let da = andere.filter { stand.eintraege[$0] != .weg }.count
+        if da > 0 { return (da == 1 ? "Es gibt noch 1 ähnliches Foto." : "Es gibt noch \(da) ähnliche Fotos.", false) }
+        if !andere.isEmpty { return ("Achtung, das ist das letzte: Alle ähnlichen sind schon in der Löschauswahl.", true) }
+        return (fortschritt != nil || gruppierung == nil ? "Ähnliche werden noch gesucht." : "Keine ähnlichen gefunden.", false)
+    }
 
     // MARK: Laden
     func starten() async {
@@ -135,7 +167,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
             if e == .weg { k.append(f) }
             guard e == nil else { continue }
             ms[i].offen += 1
-            if monat == nil || monat == f.monat { s.append(f) }
+            if !zufall, monat == nil || monat == f.monat { s.append(f) }
             guard !f.favorit else { continue } // Favoriten nie zum Sammellöschen anbieten.
             if f.screenshot { l[.screenshots]?.append(f) }
             if f.video { l[.videos]?.append(f) }
@@ -144,6 +176,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
                 if m.unscharf, !f.video, !f.screenshot { l[.unscharf]?.append(f) }
             }
         }
+        if zufall { s = gemischt.filter { stand.eintraege[$0.id] == nil && (monat == nil || monat == $0.monat) } }
         for o in [Ort.gross, .videos] { l[o]?.sort { (merkmale[$0.id]?.bytes ?? 0) > (merkmale[$1.id]?.bytes ?? 0) } }
         if let i = s.firstIndex(where: { $0.id == vorn }) { s.insert(s.remove(at: i), at: 0) }
         monatsListe = ms; korb = k; stapel = s; listen = l

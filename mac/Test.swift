@@ -27,6 +27,27 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         m.markiere([erstes], .behalten); m.markiere([erstes, m.stapel[3].id], .weg); m.zurueck()
         pruefe(m.stand.eintraege == [erstes: .behalten], "Sammelschritt stellt den alten Stand her")
         m.zurueck(); m.zurueck()
+        // Vergleichsbilder: davor ist älter, danach ist neuer.
+        let v0 = m.nachbarn(p.fotos[5])
+        pruefe(v0.davor == p.fotos[6] && v0.danach == p.fotos[4] && m.nachbarn(p.fotos[0]).danach == nil && m.nachbarn(p.fotos[n - 1]).davor == nil, "Vergleichsbilder davor und danach")
+        let trio = a[0]
+        pruefe(m.vergleich(trio[0]).text.contains("2 ähnliche") && m.gehoertZu(trio[0], trio[1]) && !m.gehoertZu(trio[0], p.fotos[0]), "Weitere ähnliche gezählt")
+        m.markiere([trio[1].id, trio[2].id], .weg)
+        pruefe(m.vergleich(trio[0]).letztes, "Warnung beim letzten ähnlichen"); m.zurueck()
+        pruefe(m.vergleich(p.fotos[0]).text == "Keine ähnlichen gefunden.", "Einzelnes Foto erkannt")
+        let t = Date(timeIntervalSince1970: 0)
+        pruefe(abstand(t, t + 4) == "4 Sekunden" && abstand(t + 60, t) == "1 Minute" && abstand(t, t + 7300) == "2 Stunden" && abstand(t, t + 200_000) == "2 Tage" && abstand(nil, t) == nil, "Zeitlicher Abstand")
+        // Zufall: gleiche Fotos, andere Reihenfolge, Behaltenes kommt auch nach dem Neustart nicht wieder.
+        let reihe = m.stapel.map(\.id); m.zufall = true
+        let misch = m.stapel.map(\.id)
+        pruefe(misch != reihe && Set(misch) == Set(reihe), "Zufällige Reihenfolge")
+        for _ in 0..<10 { m.entscheide(.behalten) }
+        pruefe(m.stapel.map(\.id) == Array(misch.dropFirst(10)), "Zufall springt beim Wischen nicht"); m.beenden()
+        let mz = Modell(p, Ablage(datei)); await mz.starten(); await mz.warteAufAnalyse()
+        pruefe(mz.zufall && Set(mz.stapel.map(\.id)) == Set(misch.dropFirst(10)), "Behaltenes kommt nach Neustart nicht wieder")
+        mz.zufall = false; pruefe(mz.stapel.map(\.id) == reihe.filter { !misch.prefix(10).contains($0) }, "Behaltenes fehlt auch der Reihe nach"); mz.beenden()
+        m.zufall = false; for _ in 0..<10 { m.zurueck() }
+        pruefe(m.stapel.count == n && m.stand.eintraege.isEmpty, "Alles zurückgenommen")
         let weg = d.flatMap { m.vorschlag($0) }
         m.markiere(weg, .weg)
         pruefe(m.korb.count == 16 && m.gruppen[.duplikate]?.isEmpty == true, "Vorschläge übernehmen")
@@ -74,6 +95,9 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         let m4 = Modell(p, Ablage(ordner.appendingPathComponent("gross/stand.json"))); await m4.starten(); await m4.warteAufAnalyse()
         let t3 = Date(); for _ in 0..<20 { m4.entscheide(.weg) }; let je = Date().timeIntervalSince(t3) / 20
         print("     Wischen bei 50.000: \(je * 1000) ms"); pruefe(m4.korb.count == 20 && je < 0.3, "Große Mediathek wischen")
+        m4.zufall = true
+        let t4 = Date(); for _ in 0..<20 { m4.entscheide(.behalten) }; let jz = Date().timeIntervalSince(t4) / 20
+        print("     Zufällig wischen bei 50.000: \(jz * 1000) ms"); pruefe(jz < 0.3, "Große Mediathek zufällig wischen")
         m4.beenden()
         print("Alle Prüfungen bestanden.")
     }

@@ -73,6 +73,17 @@ func richtung(_ dx: Double, _ dy: Double) -> Entscheidung? {
 }
 
 func groesse(_ b: Int64) -> String { ByteCountFormatter.string(fromByteCount: b, countStyle: .file) }
+/// Zeitlicher Abstand in einem Wort, etwa „4 Sekunden“.
+func abstand(_ a: Date?, _ b: Date?) -> String? {
+    guard let a, let b else { return nil }
+    let s = Int(abs(a.timeIntervalSince(b)).rounded())
+    func t(_ n: Int, _ eins: String, _ viele: String) -> String { n == 1 ? "1 \(eins)" : "\(n) \(viele)" }
+    if s < 1 { return "gleichzeitig" }
+    if s < 60 { return t(s, "Sekunde", "Sekunden") }
+    if s < 3600 { return t(s / 60, "Minute", "Minuten") }
+    if s < 86_400 { return t(s / 3600, "Stunde", "Stunden") }
+    return t(s / 86_400, "Tag", "Tage")
+}
 func anzahl(_ n: Int) -> String { n == 1 ? "1 Aufnahme" : "\(n) Aufnahmen" }
 
 /// Speichert jeden Schritt sofort, aber neben der Oberfläche.
@@ -97,6 +108,15 @@ final class Ablage {
             } catch { DispatchQueue.main.async(execute: fehler) }
         }
     }
+    /// Gewählte Reihenfolge, bewusst in eigener Datei: So bleibt der gespeicherte Stand älterer Fassungen lesbar.
+    var zufall: Bool {
+        get { FileManager.default.fileExists(atPath: zufallDatei.path) }
+        set {
+            if newValue { try? FileManager.default.createDirectory(at: zufallDatei.deletingLastPathComponent(), withIntermediateDirectories: true); try? Data().write(to: zufallDatei) }
+            else { try? FileManager.default.removeItem(at: zufallDatei) }
+        }
+    }
+    private var zufallDatei: URL { datei.deletingLastPathComponent().appendingPathComponent("zufall") }
     // Die Fingerabdrücke lassen sich jederzeit neu berechnen. Ist die Datei kaputt, wird sie ersetzt.
     private var merkDatei: URL { datei.deletingLastPathComponent().appendingPathComponent("analyse.plist") }
     func merkmaleLaden() async -> [String: Merkmal] {

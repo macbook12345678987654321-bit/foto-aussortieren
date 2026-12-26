@@ -87,6 +87,20 @@ final class Helfer: NSObject, NSApplicationDelegate {
             pruefe(m.korb.count == 1 && m.stapel.count == offen - 2, "Mit der Maus nach rechts ziehen behält")
             m.zurueck(); m.zurueck()
 
+            // Vergleichsbilder und Zufall.
+            m.ort = .alle; try? await Task.sleep(nanoseconds: 500_000_000)
+            await taste(124, rechts)
+            if let f = m.stapel.first { let n = m.nachbarn(f); pruefe(n.davor != nil && n.danach.map { m.stand.eintraege[$0.id] } == .behalten, "Vergleichsbilder davor und danach") }
+            await zeige(.alle, "08b-vergleich")
+            await klick(0.36, 0.5); knips("08c-nachbar-gross"); pruefe(m.blick != nil, "Vergleichsbild anklicken öffnet große Ansicht")
+            await taste(53, "\u{1b}"); pruefe(m.blick == nil, "Vergleichsbild geschlossen")
+            m.zurueck()
+            let reihe = m.stapel.map(\.id)
+            m.zufall = true; await zeige(.alle, "08d-zufall")
+            pruefe(m.stapel.map(\.id) != reihe && Set(m.stapel.map(\.id)) == Set(reihe), "Zufällige Reihenfolge")
+            if let f = m.stapel.first { await taste(124, rechts); pruefe(!m.stapel.contains { $0.id == f.id }, "Zufällig: Behaltenes kommt nicht wieder"); m.zurueck(); pruefe(m.stapel.first?.id == f.id, "Zufällig: rückgängig zeigt es wieder") }
+            m.zufall = false; pruefe(m.stapel.dropFirst().map(\.id).count == reihe.count - 1 && m.stapel.map(\.id) == reihe, "Wieder der Reihe nach")
+
             await zeige(.screenshots, "04-screenshots")
             let schirm = m.listen[.screenshots]?.count ?? 0
             await klick(0.312, 0.53); knips("10a-lupe"); pruefe(m.blick != nil, "Lupe öffnet große Ansicht")

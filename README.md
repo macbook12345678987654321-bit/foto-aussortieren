@@ -32,12 +32,15 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 | Bereich | Was passiert |
 |---|---|
 | **Alle durchwischen** | Links zum Löschen vormerken, rechts behalten: Pfeiltasten, ziehen oder zwei Finger. Auch nach Monaten |
+| **Vergleichsbilder** | Beim Durchwischen siehst du links die Aufnahme davor und rechts die danach, mit Zeitabstand und ob sie schon behalten oder vorgemerkt ist. Darunter steht, ob es noch ähnliche gibt oder ob es das letzte ist |
+| **Der Reihe nach / Zufällig** | Oben umschaltbar, die Wahl bleibt gespeichert |
 | **Duplikate** | Gleiche Bilder in der ganzen Mediathek, auch verkleinerte Kopien. Alles außer dem besten ist vorgemerkt |
 | **Ähnliche** | Fast gleiche Fotos, höchstens 10 Minuten auseinander. Vergleich in drei Stufen: streng, normal, locker |
 | **Screenshots, Videos, Große Dateien** | Einzeln, als Bereich (⇧) oder alle auswählen |
 | **Vielleicht unscharf** | Nur ein Hinweis, bitte selbst ansehen |
 | **Löschauswahl** | Hier sammelt sich alles Markierte. Alles prüfen, einzelne retten, dann gesammelt löschen |
 
+- Was du behalten hast, ist gespeichert und kommt beim Durchwischen nicht noch einmal, auch nach einem Neustart. Als Vergleichsbild kann es weiter erscheinen. Menü Fotos → „Behaltene wieder zeigen“ fängt neu an.
 - ⌘Z macht jeden Schritt rückgängig, auch das Sammeln vieler Fotos.
 - Als „bestes“ gilt: Favorit, dann höhere Auflösung, dann Schärfe, dann Dateigröße.
 - Favoriten werden nie zum Löschen vorgeschlagen.

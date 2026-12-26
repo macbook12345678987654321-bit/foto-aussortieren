@@ -20,13 +20,13 @@ struct Uebersicht: View {
                 Text("\(anzahl(m.gesamt)) in deiner Mediathek, \(m.offenGesamt) noch nicht durchgesehen." + (m.stand.geloescht > 0 ? " Bisher gelöscht: \(m.stand.geloescht)." : "")).foregroundStyle(.secondary)
                 HStack {
                     Button { m.ort = .alle } label: { Label("Alle durchwischen", systemImage: "hand.draw") }.buttonStyle(.borderedProminent)
-                    if !m.korb.isEmpty { Button { m.ort = .korb } label: { Label("Papierkorb prüfen (\(m.korb.count))", systemImage: "trash") } }
+                    if !m.korb.isEmpty { Button { m.ort = .korb } label: { Label("Löschauswahl prüfen (\(m.korb.count))", systemImage: "trash") } }
                 }.controlSize(.large)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
                     ForEach(kategorien) { k in Button { m.ort = k.ort } label: { karte(k) }.buttonStyle(.plain) }
                 }
                 if m.nichtLesbar > 0 { Text("\(anzahl(m.nichtLesbar)) konnten nicht untersucht werden, meist weil sie nur in iCloud liegen. Durchwischen geht trotzdem.").font(.caption).foregroundStyle(.secondary) }
-                Text("Alles bleibt auf diesem Mac. Gelöscht wird nur über den Papierkorb und nach deiner Bestätigung.").font(.caption).foregroundStyle(.secondary)
+                Text("Alles bleibt auf diesem Mac. Gelöscht wird nur über die Löschauswahl und nach deiner Bestätigung.").font(.caption).foregroundStyle(.secondary)
             }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -89,7 +89,7 @@ struct Wahlkachel: View {
     let klick: () -> Void, lupe: () -> Void
     var body: some View {
         Button(action: klick) { Kachel(foto: foto, gewaehlt: gewaehlt, bestes: bestes) }.buttonStyle(.plain)
-            .accessibilityLabel(gewaehlt ? "Ausgewählt für den Papierkorb" : "Nicht ausgewählt")
+            .accessibilityLabel(gewaehlt ? "Zum Löschen markiert" : "Nicht ausgewählt")
             .overlay(alignment: .bottomLeading) {
                 Button(action: lupe) { Image(systemName: "magnifyingglass").foregroundStyle(.white).padding(6).background(.black.opacity(0.6), in: Circle()) }.buttonStyle(.plain).padding(6).help("Groß ansehen")
             }
@@ -129,10 +129,10 @@ struct Kategorie: View {
                     Spacer()
                     if !aktiv.isEmpty { Text("\(aktiv.count) ausgewählt" + (m.bytes(aktiv) > 0 ? ", etwa \(groesse(m.bytes(aktiv)))" : "")).monospacedDigit() }
                     Button("Behalten") { m.markiere(aktiv.map(\.id), .behalten); wahl = [] }.disabled(aktiv.isEmpty).help("Nicht mehr zum Aufräumen vorschlagen")
-                    Button { m.markiere(aktiv.map(\.id), .weg); wahl = [] } label: { Label("In den Papierkorb", systemImage: "trash") }.buttonStyle(.borderedProminent).tint(.red).disabled(aktiv.isEmpty)
+                    Button { m.markiere(aktiv.map(\.id), .weg); wahl = [] } label: { Label("In die Löschauswahl", systemImage: "trash") }.buttonStyle(.borderedProminent).tint(.red).disabled(aktiv.isEmpty)
                 }.controlSize(.large).padding(12).background(.bar)
             }
-            .sheet(item: $gross) { f in Vorschau(foto: f, nein: "Schließen", ja: "In den Papierkorb") { m.markiere([f.id], .weg) } }
+            .sheet(item: $gross) { f in Vorschau(foto: f, nein: "Schließen", ja: "In die Löschauswahl") { m.markiere([f.id], .weg) } }
         }
     }
     private func klick(_ id: String, _ l: [Foto]) {
@@ -158,7 +158,7 @@ struct Gruppen: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(info(ort).name).font(.largeTitle.bold())
-                    Text("\(info(ort).text) Rot markierte landen im Papierkorb, klicken ändert die Auswahl.").foregroundStyle(.secondary)
+                    Text("\(info(ort).text) Rot markierte kommen in die Löschauswahl, klicken ändert die Auswahl.").foregroundStyle(.secondary)
                 }
                 Spacer()
                 if ort == .aehnlich { Picker("Vergleich", selection: $m.strenge) { ForEach(Strenge.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).frame(width: 260) }
@@ -172,12 +172,12 @@ struct Gruppen: View {
                     HStack {
                         Text("\(gs.count) \(gs.count == 1 ? "Gruppe" : "Gruppen"), \(alle.count) rot markiert").monospacedDigit()
                         Spacer()
-                        Button { fragen = true } label: { Label("Alle markierten in den Papierkorb", systemImage: "trash") }.buttonStyle(.borderedProminent).tint(.red).disabled(alle.isEmpty)
+                        Button { fragen = true } label: { Label("Alle markierten in die Löschauswahl", systemImage: "trash") }.buttonStyle(.borderedProminent).tint(.red).disabled(alle.isEmpty)
                     }.controlSize(.large).padding(12).background(.bar)
-                        .confirmationDialog("\(anzahl(alle.count)) in den Papierkorb legen?", isPresented: $fragen) {
-                            Button("In den Papierkorb") { m.markiere(alle, .weg); anders = [:] }
+                        .confirmationDialog("\(anzahl(alle.count)) in die Löschauswahl legen?", isPresented: $fragen) {
+                            Button("In die Löschauswahl") { m.markiere(alle, .weg); anders = [:] }
                             Button("Abbrechen", role: .cancel) {}
-                        } message: { Text("Gelöscht wird noch nichts. Du kannst alles im Papierkorb prüfen.") }
+                        } message: { Text("Gelöscht wird noch nichts. Du kannst alles in der Löschauswahl prüfen.") }
                 }
             }
         }
@@ -191,7 +191,7 @@ struct Gruppen: View {
                 Text("\(g.count) Bilder").foregroundStyle(.secondary)
                 Spacer()
                 Button("Alle behalten") { m.markiere(g.map(\.id), .behalten) }
-                Button("\(w.count) in den Papierkorb") { m.markiere(w, .weg) }.disabled(w.isEmpty)
+                Button("\(w.count) in die Löschauswahl") { m.markiere(w, .weg) }.disabled(w.isEmpty)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 8)], alignment: .leading, spacing: 8) {
                 ForEach(g) { f in

@@ -31,17 +31,17 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 
 | Bereich | Was passiert |
 |---|---|
-| **Alle durchwischen** | Links Papierkorb, rechts behalten: Pfeiltasten, ziehen oder zwei Finger. Auch nach Monaten |
+| **Alle durchwischen** | Links zum Löschen vormerken, rechts behalten: Pfeiltasten, ziehen oder zwei Finger. Auch nach Monaten |
 | **Duplikate** | Gleiche Bilder in der ganzen Mediathek, auch verkleinerte Kopien. Alles außer dem besten ist vorgemerkt |
 | **Ähnliche** | Fast gleiche Fotos, höchstens 10 Minuten auseinander. Vergleich in drei Stufen: streng, normal, locker |
 | **Screenshots, Videos, Große Dateien** | Einzeln, als Bereich (⇧) oder alle auswählen |
 | **Vielleicht unscharf** | Nur ein Hinweis, bitte selbst ansehen |
-| **Papierkorb** | Alles prüfen, einzelne retten, dann gesammelt löschen |
+| **Löschauswahl** | Hier sammelt sich alles Markierte. Alles prüfen, einzelne retten, dann gesammelt löschen |
 
 - ⌘Z macht jeden Schritt rückgängig, auch das Sammeln vieler Fotos.
 - Als „bestes“ gilt: Favorit, dann höhere Auflösung, dann Schärfe, dann Dateigröße.
 - Favoriten werden nie zum Löschen vorgeschlagen.
-- Gelöscht wird nur aus dem Papierkorb: Die App fragt nach, danach fragt macOS. Gelöschte Fotos liegen normalerweise noch 30 Tage in Fotos unter „Zuletzt gelöscht“. **Mit iCloud-Fotos verschwinden sie auf allen Geräten.**
+- **Zwei Schritte:** Markieren löscht nichts. Gelöscht wird erst in der Löschauswahl: Die App fragt nach, danach fragt macOS. Gelöschte Fotos liegen normalerweise noch 30 Tage in Fotos unter „Zuletzt gelöscht“. **Mit iCloud-Fotos verschwinden sie auf allen Geräten.**
 - Alles wird auf dem Mac berechnet, nichts wird hochgeladen. Der erste Durchgang dauert bei großen Mediatheken länger, danach kommen nur neue Fotos dazu.
 
 ### Grenzen

@@ -5,9 +5,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: write # legt Bildschirmfotos und die geprüfte App in den Arbeits-Branch
-concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   bauen:
     strategy:
@@ -37,8 +34,14 @@ jobs:
           for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
             sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,flags) VALUES ('kTCCServicePhotos','io.github.foto-aussortieren.test',0,2,3,2,0),('kTCCServicePhotos','io.github.foto-aussortieren',0,2,3,2,0);" || true
           done
-          open -a Photos; sleep 12
-          for n in "Get Started" "Not Now" "Continue"; do osascript -e "tell application \"System Events\" to tell process \"Photos\" to click button \"$n\" of window 1" || true; sleep 4; done
+          u="gui/$(id -u)"
+          launchctl print-disabled "$u" | grep -i photo || true; sudo launchctl print-disabled system | grep -i photo || true
+          for d in photolibraryd photoanalysisd cloudphotod mediaanalysisd; do launchctl enable "$u/com.apple.$d" || true; done
+          launchctl bootstrap "$u" /System/Library/LaunchAgents/com.apple.photolibraryd.plist 2>&1 || true
+          launchctl kickstart "$u/com.apple.photolibraryd" 2>&1 || true
+          launchctl print "$u/com.apple.photolibraryd" 2>&1 | grep -E 'state|exit' | sed 's/^/photolibraryd: /' | head -5 || true
+          sleep 3; open -a Photos; sleep 12
+          for n in "Get Started" "Not Now" "Continue"; do osascript -e "tell application \"System Events\" to tell process \"Photos\" to click button \"$n\" of window 1" || true; sleep 8; done
           screencapture -x bilder/20-apple-fotos.png
           ls -la ~/Pictures || true
           osascript -e 'tell application "System Events" to tell process "Photos" to get entire contents of window 1' 2>&1 | tr ',' '\n' | grep -i button | head -20 || true

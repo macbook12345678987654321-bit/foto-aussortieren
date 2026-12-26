@@ -184,7 +184,7 @@ enum Ort: Hashable { case uebersicht, alle, monat(String), duplikate, aehnlich, 
             weg.forEach { nachId[$0] = nil }
             gesamt = fotos.count
             sichern()
-            meldung = weg.isEmpty ? "Es wurde nichts gelöscht." : "\(anzahl(weg.count)) gelöscht. In Fotos liegen sie noch unter „Zuletzt gelöscht“. Der Speicherplatz wird erst frei, wenn dieses Album geleert ist." + (weg.count < ids.count ? " \(anzahl(ids.count - weg.count)) nicht gelöscht, siehe Papierkorb." : "")
+            meldung = weg.isEmpty ? "Es wurde nichts gelöscht." : "\(anzahl(weg.count)) gelöscht. In Fotos liegen sie noch unter „Zuletzt gelöscht“. Der Speicherplatz wird erst frei, wenn dieses Album geleert ist." + (weg.count < ids.count ? " \(anzahl(ids.count - weg.count)) nicht gelöscht, siehe Löschauswahl." : "")
         } catch { meldung = "Löschen hat nicht geklappt: \(error.localizedDescription)" }
     }
     func beenden() { analyse?.cancel(); if analyse != nil { merkmaleSichern() }; ablage.fertig() }

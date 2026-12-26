@@ -11,7 +11,7 @@ struct Hauptfenster: View {
                 NavigationSplitView { Seitenleiste().navigationSplitViewColumnWidth(min: 210, ideal: 240) } detail: {
                     switch m.ort ?? .uebersicht {
                     case .uebersicht: Uebersicht()
-                    case .korb: Papierkorb()
+                    case .korb: Loeschauswahl()
                     case .alle, .monat: Sortieren()
                     case .duplikate, .aehnlich: Gruppen(ort: m.ort ?? .duplikate).id(m.ort)
                     default: Kategorie(ort: m.ort ?? .screenshots).id(m.ort)
@@ -41,7 +41,7 @@ struct Seitenleiste: View {
         List(selection: $m.ort) {
             Label("Übersicht", systemImage: "square.grid.2x2").tag(Ort.uebersicht)
             Label("Alle durchwischen", systemImage: "hand.draw").badge(m.offenGesamt).tag(Ort.alle)
-            Label("Papierkorb", systemImage: "trash").badge(m.korb.count).tag(Ort.korb)
+            Label("Löschauswahl", systemImage: "trash").badge(m.korb.count).tag(Ort.korb)
             Section("Aufräumen") {
                 ForEach(kategorien) { k in Label(k.name, systemImage: k.bild).badge(m.gruppen[k.ort]?.count ?? m.listen[k.ort]?.count ?? 0).tag(k.ort) }
             }
@@ -126,15 +126,15 @@ struct Sortieren: View {
                 }
                 .gesture(DragGesture(minimumDistance: 8).onChanged { zug = $0.translation }.onEnded { losgelassen($0.translation) })
                 HStack(spacing: 24) {
-                    Button { werfen(.weg) } label: { Label("Papierkorb", systemImage: "arrow.left").frame(width: 120) }.tint(.red)
+                    Button { werfen(.weg) } label: { Label("Löschen vormerken", systemImage: "arrow.left").frame(width: 170) }.tint(.red)
                     Button { m.zurueck() } label: { Label("Rückgängig", systemImage: "arrow.uturn.backward") }.disabled(m.stand.verlauf.isEmpty)
-                    Button { werfen(.behalten) } label: { Label("Behalten", systemImage: "arrow.right").frame(width: 120) }.tint(.green)
+                    Button { werfen(.behalten) } label: { Label("Behalten", systemImage: "arrow.right").frame(width: 170) }.tint(.green)
                 }.controlSize(.large).buttonStyle(.bordered)
                 Text("Pfeiltasten ← →, ziehen oder mit zwei Fingern wischen. ⌘Z macht rückgängig.").font(.caption).foregroundStyle(.secondary)
             } else {
                 Image(systemName: "checkmark.circle").font(.system(size: 48)).foregroundStyle(.green)
                 Text("Hier ist alles durchgesehen.").font(.title2.bold())
-                if !m.korb.isEmpty { Button("Papierkorb prüfen (\(m.korb.count))") { m.ort = .korb }.buttonStyle(.borderedProminent).controlSize(.large) }
+                if !m.korb.isEmpty { Button("Löschauswahl prüfen (\(m.korb.count))") { m.ort = .korb }.buttonStyle(.borderedProminent).controlSize(.large) }
                 if m.offenGesamt > 0 { Button("Weiter mit allen offenen (\(m.offenGesamt))") { m.ort = .alle } }
                 if !m.stand.verlauf.isEmpty { Button("Letzte Entscheidung rückgängig") { m.zurueck() } }
             }
@@ -181,16 +181,16 @@ final class Eingabe {
     deinit { aus() }
 }
 
-struct Papierkorb: View {
+struct Loeschauswahl: View {
     @EnvironmentObject var m: Modell
     @State private var gross: Foto?
     @State private var fragen = false
     var body: some View {
-        if m.korb.isEmpty { Text("Der Papierkorb ist leer.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) } else {
+        if m.korb.isEmpty { Text("Die Löschauswahl ist leer. Markierte Bilder landen hier, gelöscht wird erst danach.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Papierkorb").font(.largeTitle.bold())
-                    Text("\(anzahl(m.korb.count))\(m.bytes(m.korb) > 0 ? ", etwa \(groesse(m.bytes(m.korb)))" : ""). Noch ist nichts gelöscht. Klick eine an, um sie anzusehen oder zu behalten.")
+                    Text("Löschauswahl").font(.largeTitle.bold())
+                    Text("\(anzahl(m.korb.count))\(m.bytes(m.korb) > 0 ? ", etwa \(groesse(m.bytes(m.korb)))" : ""). Noch ist nichts gelöscht, das passiert erst mit dem roten Knopf unten. Klick eine an, um sie anzusehen oder zu behalten.")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 6)], spacing: 6) {
                         ForEach(m.korb) { f in
                             Button { gross = f } label: { Kachel(foto: f) }.buttonStyle(.plain)
@@ -201,7 +201,7 @@ struct Papierkorb: View {
             .safeAreaInset(edge: .bottom) {
                 HStack {
                     Spacer()
-                    Button(role: .destructive) { fragen = true } label: { Label(m.loescht ? "Wird gelöscht …" : "\(anzahl(m.korb.count)) löschen", systemImage: "trash").padding(.horizontal, 8) }.buttonStyle(.borderedProminent).tint(.red).controlSize(.large).disabled(m.loescht)
+                    Button(role: .destructive) { fragen = true } label: { Label(m.loescht ? "Wird gelöscht …" : "\(anzahl(m.korb.count)) jetzt löschen", systemImage: "trash").padding(.horizontal, 8) }.buttonStyle(.borderedProminent).tint(.red).controlSize(.large).disabled(m.loescht)
                     Spacer()
                 }.padding(12).background(.bar)
             }
@@ -209,7 +209,7 @@ struct Papierkorb: View {
                 Button("Löschen", role: .destructive) { Task { await m.loeschen() } }
                 Button("Abbrechen", role: .cancel) {}
             } message: { Text("Mit iCloud-Fotos verschwinden sie auf allen deinen Geräten. Danach liegen sie normalerweise noch 30 Tage in Fotos unter „Zuletzt gelöscht“.") }
-            .sheet(item: $gross) { f in Vorschau(foto: f, nein: "Im Papierkorb lassen", ja: "Doch behalten") { m.markiere([f.id], .behalten) } }
+            .sheet(item: $gross) { f in Vorschau(foto: f, nein: "In der Löschauswahl lassen", ja: "Doch behalten") { m.markiere([f.id], .behalten) } }
         }
     }
 }

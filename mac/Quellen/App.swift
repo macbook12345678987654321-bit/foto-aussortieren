@@ -2,6 +2,16 @@ import SwiftUI
 
 final class Helfer: NSObject, NSApplicationDelegate {
     var modell: Modell?
+    private var horcher: Any?
+    /// ⌘Z selbst abfangen: Der Menüpunkt allein reagiert nicht, solange SwiftUI das Menü noch nicht aufgefrischt hat.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        horcher = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard e.modifierFlags.intersection([.command, .option, .control, .shift]) == .command, e.charactersIgnoringModifiers?.lowercased() == "z",
+                  let m = self?.modell, NSApp.windows.allSatisfy({ $0.attachedSheet == nil }) else { return e }
+            MainActor.assumeIsolated { m.zurueck() }
+            return nil
+        }
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { MainActor.assumeIsolated { modell?.beenden() } }
 }
@@ -65,13 +75,13 @@ final class Helfer: NSObject, NSApplicationDelegate {
             for (o, n) in [(Ort.uebersicht, "01-uebersicht"), (.duplikate, "02-duplikate"), (.aehnlich, "03-aehnlich"), (.videos, "05-videos"), (.gross, "06-gross"), (.unscharf, "07-unscharf"), (.alle, "08-wischen")] { await zeige(o, n) }
 
             let links = String(UnicodeScalar(NSLeftArrowFunctionKey) ?? " "), rechts = String(UnicodeScalar(NSRightArrowFunctionKey) ?? " "), offen = m.stapel.count
-            await taste(123, links); pruefe(m.korb.count == 1 && m.stapel.count == offen - 1, "Taste ← legt in den Papierkorb")
+            await taste(123, links); pruefe(m.korb.count == 1 && m.stapel.count == offen - 1, "Taste ← legt in die Löschauswahl")
             await taste(124, rechts); pruefe(m.korb.count == 1 && m.stapel.count == offen - 2, "Taste → behält")
-            await taste(6, "z", .command); await taste(6, "z", .command); pruefe(m.korb.isEmpty && m.stapel.count == offen, "⌘Z macht beides rückgängig")
+            await taste(6, "z", .command); await taste(6, "z", .command); print("     nach ⌘Z: Auswahl \(m.korb.count), offen \(m.stapel.count) von \(offen)"); pruefe(m.korb.isEmpty && m.stapel.count == offen, "⌘Z macht beides rückgängig")
             await maus(.leftMouseDown, 0.65, 0.5); for i in 1...8 { await maus(.leftMouseDragged, 0.65 - Double(i) * 0.03, 0.5) }
             try? await Task.sleep(nanoseconds: 300_000_000); knips("09-ziehen-links")
             await maus(.leftMouseUp, 0.41, 0.5); try? await Task.sleep(nanoseconds: 400_000_000)
-            pruefe(m.korb.count == 1, "Mit der Maus nach links ziehen legt in den Papierkorb")
+            pruefe(m.korb.count == 1, "Mit der Maus nach links ziehen legt in die Löschauswahl")
             await maus(.leftMouseDown, 0.5, 0.5); for i in 1...8 { await maus(.leftMouseDragged, 0.5 + Double(i) * 0.03, 0.5) }; await maus(.leftMouseUp, 0.74, 0.5); try? await Task.sleep(nanoseconds: 400_000_000)
             pruefe(m.korb.count == 1 && m.stapel.count == offen - 2, "Mit der Maus nach rechts ziehen behält")
             m.zurueck(); m.zurueck()
@@ -79,9 +89,9 @@ final class Helfer: NSObject, NSApplicationDelegate {
             await zeige(.screenshots, "04-screenshots")
             let schirm = m.listen[.screenshots]?.count ?? 0
             await klick(0.40, 0.38); knips("10-ausgewaehlt")
-            await klick(0.90, 0.955); pruefe(m.korb.count == 1 && m.listen[.screenshots]?.count == schirm - 1, "Bild anklicken und in den Papierkorb legen")
+            await klick(0.90, 0.955); pruefe(m.korb.count == 1 && m.listen[.screenshots]?.count == schirm - 1, "Bild anklicken und in die Löschauswahl legen")
             await klick(0.35, 0.955); knips("11-alle-ausgewaehlt")
-            await klick(0.90, 0.955); pruefe(m.korb.count == schirm && m.listen[.screenshots]?.isEmpty == true, "Alle auswählen und in den Papierkorb legen")
+            await klick(0.90, 0.955); pruefe(m.korb.count == schirm && m.listen[.screenshots]?.isEmpty == true, "Alle auswählen und in die Löschauswahl legen")
             m.zurueck(); m.zurueck(); pruefe(m.korb.isEmpty, "Sammelschritt rückgängig")
 
             for i in 0..<30 { m.entscheide(i % 3 == 0 ? .weg : .behalten); if i % 5 == 0 { m.zurueck() }; try? await Task.sleep(nanoseconds: 15_000_000) }
@@ -89,7 +99,7 @@ final class Helfer: NSObject, NSApplicationDelegate {
             await zeige(.korb, "12-papierkorb")
             await klick(0.64, 0.955); knips("13-nachfrage"); pruefe(m.gesamt > 0 && !m.korb.isEmpty, "Knopf Löschen fragt erst nach"); await taste(53, "\u{1b}")
             let vorher = m.gesamt, n = m.korb.count
-            pruefe(n > 0, "Papierkorb gefüllt")
+            pruefe(n > 0, "Löschauswahl gefüllt")
             await m.loeschen(); m.meldung = nil
             pruefe(m.korb.isEmpty && m.gesamt == vorher - n, "Löschen")
             for x in m.monatsListe { m.ort = .monat(x.id); try? await Task.sleep(nanoseconds: 40_000_000) }

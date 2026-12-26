@@ -97,6 +97,16 @@ final class Helfer: NSObject, NSApplicationDelegate {
             for i in 0..<30 { m.entscheide(i % 3 == 0 ? .weg : .behalten); if i % 5 == 0 { m.zurueck() }; try? await Task.sleep(nanoseconds: 15_000_000) }
             m.markiere((m.gruppen[.duplikate] ?? []).flatMap { m.vorschlag($0) }, .weg)
             await zeige(.korb, "12-loeschauswahl")
+            // Härtetest: jede Seite durch viele Fenstergrößen ziehen.
+            if let w = NSApp.windows.first(where: { $0.isVisible }) {
+                let alt = w.frame
+                for o in [Ort.uebersicht, .duplikate, .aehnlich, .screenshots, .videos, .alle, .korb] {
+                    m.ort = o
+                    for i in 0..<45 { w.setFrame(NSRect(x: 10, y: 10, width: 820 + Double(i * 13), height: 600 + Double(i * 37 % 300)), display: true); try? await Task.sleep(nanoseconds: 25_000_000) }
+                    pruefe(true, "Fenstergrößen auf Seite \(o)")
+                }
+                w.setFrame(alt, display: true); m.ort = .korb; try? await Task.sleep(nanoseconds: 800_000_000)
+            }
             await klick(0.64, 0.955); knips("13-nachfrage"); pruefe(m.gesamt > 0 && !m.korb.isEmpty, "Knopf Löschen fragt erst nach"); await taste(53, "\u{1b}")
             let vorher = m.gesamt, n = m.korb.count
             pruefe(n > 0, "Löschauswahl gefüllt")

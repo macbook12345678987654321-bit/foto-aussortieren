@@ -187,16 +187,17 @@ struct Loeschauswahl: View {
     @State private var fragen = false
     var body: some View {
         if m.korb.isEmpty { Text("Die Löschauswahl ist leer. Markierte Bilder landen hier, gelöscht wird erst danach.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) } else {
-            ScrollView {
+            Rollfeld { b in
+                let r = Raster(b, mindestens: 130, abstand: 6)
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Löschauswahl").font(.largeTitle.bold())
                     Text("\(anzahl(m.korb.count))\(m.bytes(m.korb) > 0 ? ", etwa \(groesse(m.bytes(m.korb)))" : ""). Noch ist nichts gelöscht, das passiert erst mit dem roten Knopf unten. Klick eine an, um sie anzusehen oder zu behalten.")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 6)], spacing: 6) {
+                    LazyVGrid(columns: r.spalten, alignment: .leading, spacing: 6) {
                         ForEach(m.korb) { f in
-                            Button { gross = f } label: { Kachel(foto: f) }.buttonStyle(.plain)
+                            Button { gross = f } label: { Kachel(foto: f, seite: r.seite) }.buttonStyle(.plain)
                         }
                     }
-                }.padding(18)
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 HStack {

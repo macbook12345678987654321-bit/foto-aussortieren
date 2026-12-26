@@ -11,10 +11,30 @@ let kategorien = [
 ]
 func info(_ o: Ort) -> KategorieInfo { kategorien.first { $0.ort == o } ?? kategorien[0] }
 
+/// Rollbereich mit fester Inhaltsbreite. Der Rollbalken darf die Breite nie ändern: Sonst kann SwiftUI endlos
+/// zwischen „Balken da“ und „Balken weg“ hin und her rechnen, und die App friert ein.
+struct Rollfeld<Inhalt: View>: View {
+    @ViewBuilder let inhalt: (CGFloat) -> Inhalt
+    var body: some View {
+        GeometryReader { g in
+            let b = max(200, (g.size.width - 52).rounded(.down))
+            ScrollView { inhalt(b).frame(width: b, alignment: .leading).padding(18).frame(width: b + 36, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading) }
+        }
+    }
+}
+struct Raster {
+    let spalten: [GridItem], seite: CGFloat
+    init(_ breite: CGFloat, mindestens: CGFloat, hoechstens: CGFloat = .infinity, abstand: CGFloat = 8) {
+        let n = max(1, Int((breite + abstand) / (mindestens + abstand)))
+        seite = min(hoechstens, ((breite - abstand * CGFloat(n - 1)) / CGFloat(n)).rounded(.down))
+        spalten = Array(repeating: GridItem(.fixed(seite), spacing: abstand, alignment: .topLeading), count: n)
+    }
+}
+
 struct Uebersicht: View {
     @EnvironmentObject var m: Modell
     var body: some View {
-        ScrollView {
+        Rollfeld { b in
             VStack(alignment: .leading, spacing: 16) {
                 Text("Fotos aussortieren").font(.largeTitle.bold())
                 Text("\(anzahl(m.gesamt)) in deiner Mediathek, \(m.offenGesamt) noch nicht durchgesehen." + (m.stand.geloescht > 0 ? " Bisher gelöscht: \(m.stand.geloescht)." : "")).foregroundStyle(.secondary)
@@ -22,12 +42,12 @@ struct Uebersicht: View {
                     Button { m.ort = .alle } label: { Label("Alle durchwischen", systemImage: "hand.draw") }.buttonStyle(.borderedProminent)
                     if !m.korb.isEmpty { Button { m.ort = .korb } label: { Label("Löschauswahl prüfen (\(m.korb.count))", systemImage: "trash") } }
                 }.controlSize(.large)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
+                LazyVGrid(columns: Raster(b, mindestens: 230, abstand: 12).spalten, alignment: .leading, spacing: 12) {
                     ForEach(kategorien) { k in Button { m.ort = k.ort } label: { karte(k) }.buttonStyle(.plain) }
                 }
                 if m.nichtLesbar > 0 { Text("\(anzahl(m.nichtLesbar)) konnten nicht untersucht werden, meist weil sie nur in iCloud liegen. Durchwischen geht trotzdem.").font(.caption).foregroundStyle(.secondary) }
                 Text("Alles bleibt auf diesem Mac. Gelöscht wird nur über die Löschauswahl und nach deiner Bestätigung.").font(.caption).foregroundStyle(.secondary)
-            }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
     private func karte(_ k: KategorieInfo) -> some View {
@@ -45,10 +65,11 @@ struct Uebersicht: View {
 struct Kachel: View {
     @EnvironmentObject var m: Modell
     let foto: Foto
+    let seite: CGFloat
     var gewaehlt: Bool?
     var bestes = false
     var body: some View {
-        Color.gray.opacity(0.2).aspectRatio(1, contentMode: .fit).overlay { Bild(id: foto.id, seite: 320, fuellen: true).allowsHitTesting(false) }.clipped()
+        Color.gray.opacity(0.2).frame(width: seite, height: seite).overlay { Bild(id: foto.id, seite: 320, fuellen: true).allowsHitTesting(false) }.clipped()
             .overlay { if gewaehlt == true { Color.red.opacity(0.18) } }
             .overlay(alignment: .topTrailing) {
                 if let gewaehlt { Image(systemName: gewaehlt ? "trash.circle.fill" : "circle").font(.title2).foregroundStyle(.white, gewaehlt ? Color.red : Color.black.opacity(0.4)).shadow(radius: 2).padding(6) }
@@ -84,11 +105,12 @@ struct Vorschau: View {
 /// Kachel zum Auswählen, mit Lupe für die große Ansicht.
 struct Wahlkachel: View {
     let foto: Foto
+    let seite: CGFloat
     let gewaehlt: Bool
     var bestes = false
     let klick: () -> Void, lupe: () -> Void
     var body: some View {
-        Button(action: klick) { Kachel(foto: foto, gewaehlt: gewaehlt, bestes: bestes) }.buttonStyle(.plain)
+        Button(action: klick) { Kachel(foto: foto, seite: seite, gewaehlt: gewaehlt, bestes: bestes) }.buttonStyle(.plain)
             .accessibilityLabel(gewaehlt ? "Zum Löschen markiert" : "Nicht ausgewählt")
             .overlay(alignment: .bottomLeading) {
                 Button(action: lupe) { Image(systemName: "magnifyingglass").foregroundStyle(.white).padding(6).background(.black.opacity(0.6), in: Circle()) }.buttonStyle(.plain).padding(6).help("Groß ansehen")
@@ -114,14 +136,15 @@ struct Kategorie: View {
     var body: some View {
         let l = m.listen[ort] ?? [], aktiv = l.filter { wahl.contains($0.id) }
         if l.isEmpty { Leer() } else {
-            ScrollView {
+            Rollfeld { b in
+                let r = Raster(b, mindestens: 150)
                 VStack(alignment: .leading, spacing: 10) {
                     Text(info(ort).name).font(.largeTitle.bold())
                     Text("\(info(ort).text) Klicken wählt aus, mit ⇧ einen ganzen Bereich. Favoriten fehlen hier absichtlich.").foregroundStyle(.secondary)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
-                        ForEach(l) { f in Wahlkachel(foto: f, gewaehlt: wahl.contains(f.id), klick: { klick(f.id, l) }, lupe: { gross = f }) }
+                    LazyVGrid(columns: r.spalten, alignment: .leading, spacing: 8) {
+                        ForEach(l) { f in Wahlkachel(foto: f, seite: r.seite, gewaehlt: wahl.contains(f.id), klick: { klick(f.id, l) }, lupe: { gross = f }) }
                     }
-                }.padding(18)
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 HStack {
@@ -164,8 +187,8 @@ struct Gruppen: View {
                 if ort == .aehnlich { Picker("Vergleich", selection: $m.strenge) { ForEach(Strenge.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).frame(width: 260) }
             }.padding(18)
             if gs.isEmpty { Leer() } else {
-                ScrollView {
-                    LazyVStack(spacing: 14) { ForEach(gs, id: \.first?.id) { gruppe($0) } }.padding(.horizontal, 18).padding(.bottom, 18)
+                Rollfeld { b in
+                    LazyVStack(alignment: .leading, spacing: 14) { ForEach(gs, id: \.first?.id) { gruppe($0, b) } }
                 }
                 .safeAreaInset(edge: .bottom) {
                     let alle = gs.flatMap(gewaehlt)
@@ -183,8 +206,8 @@ struct Gruppen: View {
         }
         .sheet(item: $gross) { f in Vorschau(foto: f, nein: "Schließen", ja: "Dieses behalten") { anders[f.id] = false } }
     }
-    private func gruppe(_ g: [Foto]) -> some View {
-        let w = gewaehlt(g), best = m.bestesFoto(g)
+    private func gruppe(_ g: [Foto], _ breite: CGFloat) -> some View {
+        let w = gewaehlt(g), best = m.bestesFoto(g), r = Raster(breite - 28, mindestens: 150, hoechstens: 220)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(g.first?.datum.map { $0.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE"))) } ?? "Ohne Datum").font(.headline)
@@ -193,13 +216,13 @@ struct Gruppen: View {
                 Button("Alle behalten") { m.markiere(g.map(\.id), .behalten) }
                 Button("\(w.count) in die Löschauswahl") { m.markiere(w, .weg) }.disabled(w.isEmpty)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 8)], alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: r.spalten, alignment: .leading, spacing: 8) {
                 ForEach(g) { f in
                     let an = w.contains(f.id)
-                    Wahlkachel(foto: f, gewaehlt: an, bestes: f.id == best, klick: { anders[f.id] = !an }, lupe: { gross = f })
+                    Wahlkachel(foto: f, seite: r.seite, gewaehlt: an, bestes: f.id == best, klick: { anders[f.id] = !an }, lupe: { gross = f })
                 }
             }
             if w.count == g.count { Label("Du hast alle Bilder dieser Gruppe markiert.", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
-        }.padding(14).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        }.padding(14).frame(width: breite, alignment: .leading).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
     }
 }

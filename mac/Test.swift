@@ -38,7 +38,7 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         let t = Date(timeIntervalSince1970: 0)
         pruefe(abstand(t, t + 4) == "4 Sekunden" && abstand(t + 60, t) == "1 Minute" && abstand(t, t + 7300) == "2 Stunden" && abstand(t, t + 200_000) == "2 Tage" && abstand(nil, t) == nil, "Zeitlicher Abstand")
         // Zufall: gleiche Fotos, andere Reihenfolge, Behaltenes kommt auch nach dem Neustart nicht wieder.
-        let reihe = m.stapel.map(\.id); m.zufall = true
+        let reihe = p.fotos.map(\.id); m.zufall = true // m.stapel zeigt nach dem Rückgängig das zurückgeholte Foto zuerst.
         let misch = m.stapel.map(\.id)
         pruefe(misch != reihe && Set(misch) == Set(reihe), "Zufällige Reihenfolge")
         for _ in 0..<10 { m.entscheide(.behalten) }

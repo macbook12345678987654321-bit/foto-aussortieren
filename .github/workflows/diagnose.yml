@@ -1,0 +1,28 @@
+name: Diagnose
+on:
+  push:
+    paths: ['.github/workflows/diagnose.yml']
+jobs:
+  d:
+    runs-on: macos-26-intel
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          open --stdout "$PWD/k.log" --stderr "$PWD/k.log" "Fotos aussortieren.app" --args --selbsttest -
+          sleep 50; tail -3 k.log
+          p=$(pgrep -x FotosAussortieren) || { echo "Prozess beendet"; exit 0; }
+          sample $p 2 -file s.txt >/dev/null 2>&1; sed -n '/Call graph/,/Thread_.*[^m]$/p' s.txt | head -90 | cut -c1-200
+          osascript -e 'tell application "System Events" to tell process "Fotos aussortieren" to get entire contents' 2>&1 | tr ',' '\n' | grep -iE 'button|sheet' | tail -12
+          echo "--- Knopf Löschen wie ein Mensch anklicken"
+          osascript -e 'tell application "System Events" to tell process "Fotos aussortieren"
+            repeat with w in windows
+              try
+                click button "Löschen" of sheet 1 of w
+              end try
+              try
+                click button "Löschen" of w
+              end try
+            end repeat
+          end tell' 2>&1
+          sleep 12; tail -6 k.log; pgrep -x FotosAussortieren || echo "Prozess beendet"

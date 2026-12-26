@@ -21,7 +21,42 @@ struct Hauptfenster: View {
         }
         .frame(minWidth: 820, minHeight: 580)
         .task { await m.starten() }
-        .alert("Hinweis", isPresented: Binding(get: { m.meldung != nil }, set: { if !$0 { m.meldung = nil } })) { Button("OK") {} } message: { Text(m.meldung ?? "") }
+.allowsHitTesting(!m.verdeckt).accessibilityHidden(m.verdeckt)
+        .overlay { Davor() }
+    }
+}
+
+/// Alles, was vor dem Fensterinhalt liegt: Vorschau, Nachfrage, Hinweis.
+struct Davor: View {
+    @EnvironmentObject var m: Modell
+    var body: some View {
+        ZStack {
+            if m.verdeckt { Color.black.opacity(0.4).contentShape(Rectangle()) }
+            if let t = m.meldung {
+                tafel("Hinweis", t) { Button("OK") { m.meldung = nil }.keyboardShortcut(.defaultAction) }
+            } else if let f = m.frage {
+                tafel(f.titel, f.text) {
+                    Button("Abbrechen") { m.frage = nil }.keyboardShortcut(.cancelAction)
+                    Button(f.knopf) { m.frage = nil; f.tun() }.buttonStyle(.borderedProminent).tint(.red)
+                }
+            } else if let b = m.blick {
+                VStack(spacing: 12) {
+                    Karte(foto: b.foto, zug: .zero)
+                    HStack {
+                        Button(b.nein) { m.blick = nil }.keyboardShortcut(.cancelAction)
+                        Button(b.ja) { m.blick = nil; b.tun() }.keyboardShortcut(.defaultAction)
+                    }.controlSize(.large)
+                }.padding(18).background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 16)).padding(40)
+            }
+        }.ignoresSafeArea()
+    }
+    private func tafel<K: View>(_ titel: String, _ text: String, @ViewBuilder _ knoepfe: () -> K) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(titel).font(.headline)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            HStack { Spacer(); knoepfe() }.controlSize(.large)
+        }.padding(20).frame(width: 440, height: 210).background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 16)).shadow(radius: 20)
     }
 }
 
@@ -142,7 +177,7 @@ struct Sortieren: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .onAppear { eingabe.an(ziehen: { zug = CGSize(width: $0, height: 0) }, ende: { losgelassen(CGSize(width: $0, height: 0)) }, taste: werfen) }
+        .onAppear { eingabe.an(gesperrt: { m.verdeckt }, ziehen: { zug = CGSize(width: $0, height: 0) }, ende: { losgelassen(CGSize(width: $0, height: 0)) }, taste: werfen) }
         .onDisappear { eingabe.aus() }
     }
     private func losgelassen(_ z: CGSize) {
@@ -156,10 +191,10 @@ struct Sortieren: View {
 final class Eingabe {
     private var horcher: Any?
     private var x = 0.0, y = 0.0
-    func an(ziehen: @escaping (Double) -> Void, ende: @escaping (Double) -> Void, taste: @escaping (Entscheidung) -> Void) {
+    func an(gesperrt: @escaping () -> Bool, ziehen: @escaping (Double) -> Void, ende: @escaping (Double) -> Void, taste: @escaping (Entscheidung) -> Void) {
         aus()
         horcher = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [self] e in
-            guard let w = e.window, w.attachedSheet == nil, w.isKeyWindow else { return e }
+            guard let w = e.window, w.attachedSheet == nil, w.isKeyWindow, !gesperrt() else { return e }
             if e.type == .keyDown {
                 guard e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, !e.isARepeat else { return e }
                 if e.keyCode == 123 { taste(.weg); return nil }
@@ -183,8 +218,6 @@ final class Eingabe {
 
 struct Loeschauswahl: View {
     @EnvironmentObject var m: Modell
-    @State private var gross: Foto?
-    @State private var fragen = false
     var body: some View {
         if m.korb.isEmpty { Text("Die Löschauswahl ist leer. Markierte Bilder landen hier, gelöscht wird erst danach.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) } else {
             Rollfeld { b in
@@ -194,7 +227,7 @@ struct Loeschauswahl: View {
                     Text("\(anzahl(m.korb.count))\(m.bytes(m.korb) > 0 ? ", etwa \(groesse(m.bytes(m.korb)))" : ""). Noch ist nichts gelöscht, das passiert erst mit dem roten Knopf unten. Klick eine an, um sie anzusehen oder zu behalten.")
                     LazyVGrid(columns: r.spalten, alignment: .leading, spacing: 6) {
                         ForEach(m.korb) { f in
-                            Button { gross = f } label: { Kachel(foto: f, seite: r.seite) }.buttonStyle(.plain)
+                            Button { m.blick = Blick(foto: f, nein: "In der Löschauswahl lassen", ja: "Doch behalten") { m.markiere([f.id], .behalten) } } label: { Kachel(foto: f, seite: r.seite) }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -202,15 +235,12 @@ struct Loeschauswahl: View {
             .safeAreaInset(edge: .bottom) {
                 HStack {
                     Spacer()
-                    Button(role: .destructive) { fragen = true } label: { Label(m.loescht ? "Wird gelöscht …" : "\(anzahl(m.korb.count)) jetzt löschen", systemImage: "trash").padding(.horizontal, 8) }.buttonStyle(.borderedProminent).tint(.red).controlSize(.large).disabled(m.loescht)
+                    Button {
+                        m.frage = Frage(titel: "\(anzahl(m.korb.count)) wirklich löschen?", text: "Mit iCloud-Fotos verschwinden sie auf allen deinen Geräten. Danach liegen sie normalerweise noch 30 Tage in Fotos unter „Zuletzt gelöscht“.", knopf: "Löschen") { Task { await m.loeschen() } }
+                    } label: { Label(m.loescht ? "Wird gelöscht …" : "\(anzahl(m.korb.count)) jetzt löschen", systemImage: "trash").padding(.horizontal, 8) }.buttonStyle(.borderedProminent).tint(.red).controlSize(.large).disabled(m.loescht)
                     Spacer()
                 }.padding(12).background(.bar)
             }
-            .confirmationDialog("\(anzahl(m.korb.count)) wirklich löschen?", isPresented: $fragen) {
-                Button("Löschen", role: .destructive) { Task { await m.loeschen() } }
-                Button("Abbrechen", role: .cancel) {}
-            } message: { Text("Mit iCloud-Fotos verschwinden sie auf allen deinen Geräten. Danach liegen sie normalerweise noch 30 Tage in Fotos unter „Zuletzt gelöscht“.") }
-            .sheet(item: $gross) { f in Vorschau(foto: f, nein: "In der Löschauswahl lassen", ja: "Doch behalten") { m.markiere([f.id], .behalten) } }
         }
     }
 }

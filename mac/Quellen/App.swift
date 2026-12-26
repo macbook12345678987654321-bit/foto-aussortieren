@@ -7,7 +7,7 @@ final class Helfer: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         horcher = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard e.modifierFlags.intersection([.command, .option, .control, .shift]) == .command, e.charactersIgnoringModifiers?.lowercased() == "z",
-                  let m = self?.modell, NSApp.windows.allSatisfy({ $0.attachedSheet == nil }) else { return e }
+                  let m = self?.modell, NSApp.windows.allSatisfy({ $0.attachedSheet == nil }), MainActor.assumeIsolated({ !m.verdeckt }) else { return e }
             MainActor.assumeIsolated { m.zurueck() }
             return nil
         }
@@ -46,6 +46,7 @@ final class Helfer: NSObject, NSApplicationDelegate {
             while m.laedt { try? await Task.sleep(nanoseconds: 50_000_000) }
             await m.warteAufAnalyse()
             NSApp.activate(ignoringOtherApps: true)
+            NSApp.windows.first { $0.isVisible }?.setFrame(NSRect(x: 60, y: 90, width: 900, height: 630), display: true)
             @MainActor func zeige(_ o: Ort, _ name: String) async {
                 m.ort = o
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
@@ -88,6 +89,8 @@ final class Helfer: NSObject, NSApplicationDelegate {
 
             await zeige(.screenshots, "04-screenshots")
             let schirm = m.listen[.screenshots]?.count ?? 0
+            await klick(0.312, 0.53); knips("10a-lupe"); pruefe(m.blick != nil, "Lupe öffnet große Ansicht")
+            await taste(53, "\u{1b}"); pruefe(m.blick == nil && m.korb.isEmpty, "Große Ansicht geschlossen, nichts verändert")
             await klick(0.40, 0.38); knips("10-ausgewaehlt")
             await klick(0.90, 0.955); pruefe(m.korb.count == 1 && m.listen[.screenshots]?.count == schirm - 1, "Bild anklicken und in die Löschauswahl legen")
             await klick(0.35, 0.955); knips("11-alle-ausgewaehlt")
@@ -97,6 +100,12 @@ final class Helfer: NSObject, NSApplicationDelegate {
             for i in 0..<30 { m.entscheide(i % 3 == 0 ? .weg : .behalten); if i % 5 == 0 { m.zurueck() }; try? await Task.sleep(nanoseconds: 15_000_000) }
             m.markiere((m.gruppen[.duplikate] ?? []).flatMap { m.vorschlag($0) }, .weg)
             await zeige(.korb, "12-loeschauswahl")
+            // Nachfrage, Hinweis und Vorschau oft öffnen und schließen.
+            for i in 0..<30 {
+                if i % 3 == 0 { m.frage = Frage(titel: "Probe", text: "Probe", knopf: "Probe") {} } else if i % 3 == 1 { m.meldung = "Probe" } else if let f = m.korb.first { m.blick = Blick(foto: f, nein: "Zu", ja: "Ja") {} }
+                try? await Task.sleep(nanoseconds: 60_000_000); m.frage = nil; m.meldung = nil; m.blick = nil; try? await Task.sleep(nanoseconds: 30_000_000)
+            }
+            pruefe(!m.verdeckt, "30-mal Fenster davor auf und zu")
             // Härtetest: jede Seite durch viele Fenstergrößen ziehen.
             if let w = NSApp.windows.first(where: { $0.isVisible }) {
                 let alt = w.frame
@@ -107,10 +116,15 @@ final class Helfer: NSObject, NSApplicationDelegate {
                 }
                 w.setFrame(alt, display: true); m.ort = .korb; try? await Task.sleep(nanoseconds: 800_000_000)
             }
-            await klick(0.64, 0.955); knips("13-nachfrage"); pruefe(m.gesamt > 0 && !m.korb.isEmpty, "Knopf Löschen fragt erst nach"); await taste(53, "\u{1b}")
+            await klick(0.64, 0.955); knips("13-nachfrage"); pruefe(m.frage != nil && !m.korb.isEmpty, "Knopf Löschen fragt erst nach")
+            await taste(53, "\u{1b}"); pruefe(m.frage == nil && m.korb.count > 0, "Abbrechen löscht nichts")
             let vorher = m.gesamt, n = m.korb.count
             pruefe(n > 0, "Löschauswahl gefüllt")
-            await m.loeschen(); m.meldung = nil
+            await klick(0.64, 0.955)
+            await klick(0.5 + 160 / 900, 0.5 + 72 / 630) // „Löschen“ in der Nachfrage
+            for _ in 0..<40 where m.meldung == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+            knips("13b-geloescht"); pruefe(m.meldung != nil, "Löschen angeklickt, Hinweis erscheint")
+            await taste(36, "\r"); pruefe(m.meldung == nil, "Hinweis mit Eingabetaste geschlossen")
             pruefe(m.korb.isEmpty && m.gesamt == vorher - n, "Löschen")
             for x in m.monatsListe { m.ort = .monat(x.id); try? await Task.sleep(nanoseconds: 40_000_000) }
             await zeige(.uebersicht, "14-danach")

@@ -86,22 +86,6 @@ struct Kachel: View {
     private func marke(_ t: String, _ f: Color) -> some View { Text(t).font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(f, in: Capsule()).padding(6) }
 }
 
-struct Vorschau: View {
-    let foto: Foto
-    let nein: String, ja: String
-    let tun: () -> Void
-    @Environment(\.dismiss) private var zu
-    var body: some View {
-        VStack(spacing: 12) {
-            Karte(foto: foto, zug: .zero).frame(width: 720, height: 500)
-            HStack {
-                Button(nein) { zu() }.keyboardShortcut(.cancelAction)
-                Button(ja) { tun(); zu() }.keyboardShortcut(.defaultAction)
-            }
-        }.padding(18)
-    }
-}
-
 /// Kachel zum Auswählen, mit Lupe für die große Ansicht.
 struct Wahlkachel: View {
     let foto: Foto
@@ -132,7 +116,6 @@ struct Kategorie: View {
     let ort: Ort
     @State private var wahl = Set<String>()
     @State private var letzte: String?
-    @State private var gross: Foto?
     var body: some View {
         let l = m.listen[ort] ?? [], aktiv = l.filter { wahl.contains($0.id) }
         if l.isEmpty { Leer() } else {
@@ -142,7 +125,7 @@ struct Kategorie: View {
                     Text(info(ort).name).font(.largeTitle.bold())
                     Text("\(info(ort).text) Klicken wählt aus, mit ⇧ einen ganzen Bereich. Favoriten fehlen hier absichtlich.").foregroundStyle(.secondary)
                     LazyVGrid(columns: r.spalten, alignment: .leading, spacing: 8) {
-                        ForEach(l) { f in Wahlkachel(foto: f, seite: r.seite, gewaehlt: wahl.contains(f.id), klick: { klick(f.id, l) }, lupe: { gross = f }) }
+                        ForEach(l) { f in Wahlkachel(foto: f, seite: r.seite, gewaehlt: wahl.contains(f.id), klick: { klick(f.id, l) }, lupe: { m.blick = Blick(foto: f, nein: "Schließen", ja: "In die Löschauswahl") { m.markiere([f.id], .weg) } }) }
                     }
                 }
             }
@@ -155,7 +138,6 @@ struct Kategorie: View {
                     Button { m.markiere(aktiv.map(\.id), .weg); wahl = [] } label: { Label("In die Löschauswahl", systemImage: "trash") }.buttonStyle(.borderedProminent).tint(.red).disabled(aktiv.isEmpty)
                 }.controlSize(.large).padding(12).background(.bar)
             }
-            .sheet(item: $gross) { f in Vorschau(foto: f, nein: "Schließen", ja: "In die Löschauswahl") { m.markiere([f.id], .weg) } }
         }
     }
     private func klick(_ id: String, _ l: [Foto]) {
@@ -172,8 +154,6 @@ struct Gruppen: View {
     let ort: Ort
     /// Nur was vom Vorschlag abweicht.
     @State private var anders: [String: Bool] = [:]
-    @State private var gross: Foto?
-    @State private var fragen = false
     private func gewaehlt(_ g: [Foto]) -> [String] { let v = m.vorschlag(g); return g.map(\.id).filter { anders[$0] ?? v.contains($0) } }
     var body: some View {
         let gs = m.gruppen[ort] ?? []
@@ -195,16 +175,11 @@ struct Gruppen: View {
                     HStack {
                         Text("\(gs.count) \(gs.count == 1 ? "Gruppe" : "Gruppen"), \(alle.count) rot markiert").monospacedDigit()
                         Spacer()
-                        Button { fragen = true } label: { Label("Alle markierten in die Löschauswahl", systemImage: "trash") }.buttonStyle(.borderedProminent).tint(.red).disabled(alle.isEmpty)
+                        Button { m.frage = Frage(titel: "\(anzahl(alle.count)) in die Löschauswahl legen?", text: "Gelöscht wird noch nichts. Du kannst alles in der Löschauswahl prüfen.", knopf: "In die Löschauswahl") { m.markiere(alle, .weg); anders = [:] } } label: { Label("Alle markierten in die Löschauswahl", systemImage: "trash") }.buttonStyle(.borderedProminent).tint(.red).disabled(alle.isEmpty)
                     }.controlSize(.large).padding(12).background(.bar)
-                        .confirmationDialog("\(anzahl(alle.count)) in die Löschauswahl legen?", isPresented: $fragen) {
-                            Button("In die Löschauswahl") { m.markiere(alle, .weg); anders = [:] }
-                            Button("Abbrechen", role: .cancel) {}
-                        } message: { Text("Gelöscht wird noch nichts. Du kannst alles in der Löschauswahl prüfen.") }
                 }
             }
         }
-        .sheet(item: $gross) { f in Vorschau(foto: f, nein: "Schließen", ja: "Dieses behalten") { anders[f.id] = false } }
     }
     private func gruppe(_ g: [Foto], _ breite: CGFloat) -> some View {
         let w = gewaehlt(g), best = m.bestesFoto(g), r = Raster(breite - 28, mindestens: 150, hoechstens: 220)
@@ -219,7 +194,7 @@ struct Gruppen: View {
             LazyVGrid(columns: r.spalten, alignment: .leading, spacing: 8) {
                 ForEach(g) { f in
                     let an = w.contains(f.id)
-                    Wahlkachel(foto: f, seite: r.seite, gewaehlt: an, bestes: f.id == best, klick: { anders[f.id] = !an }, lupe: { gross = f })
+                    Wahlkachel(foto: f, seite: r.seite, gewaehlt: an, bestes: f.id == best, klick: { anders[f.id] = !an }, lupe: { m.blick = Blick(foto: f, nein: "Schließen", ja: "Dieses behalten") { anders[f.id] = false } })
                 }
             }
             if w.count == g.count { Label("Du hast alle Bilder dieser Gruppe markiert.", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }

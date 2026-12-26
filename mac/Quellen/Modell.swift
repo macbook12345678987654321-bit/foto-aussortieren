@@ -2,6 +2,10 @@ import Foundation
 
 enum Ort: Hashable { case uebersicht, alle, monat(String), duplikate, aehnlich, screenshots, videos, gross, unscharf, korb }
 
+/// Nachfrage und große Ansicht. Beides liegt im Hauptfenster: Apples eigene Dialogfenster ließen die App beim Öffnen manchmal einfrieren.
+struct Frage { let titel: String, text: String, knopf: String, tun: @MainActor () -> Void }
+struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> Void }
+
 @MainActor final class Modell: ObservableObject {
     @Published private(set) var zugriff = Zugriff.unklar
     @Published private(set) var laedt = true
@@ -19,6 +23,9 @@ enum Ort: Hashable { case uebersicht, alle, monat(String), duplikate, aehnlich, 
     @Published var ort: Ort? = .uebersicht { didSet { if ort != oldValue { rechnen() } } }
     @Published var strenge = Strenge.normal { didSet { if strenge != oldValue { gruppieren() } } }
     @Published var meldung: String?
+    @Published var frage: Frage?
+    @Published var blick: Blick?
+    var verdeckt: Bool { meldung != nil || frage != nil || blick != nil }
     let mediathek: Mediathek
     private let ablage: Ablage
     private var fotos: [Foto] = []

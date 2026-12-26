@@ -53,7 +53,8 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         m2.beenden()
         try Data("kaputt".utf8).write(to: datei); try Data("kaputt".utf8).write(to: ordner.appendingPathComponent("analyse.plist"))
         let m3 = Modell(p, Ablage(datei)); await m3.starten()
-        pruefe(m3.meldung != nil && (try FileManager.default.contentsOfDirectory(atPath: ordner.path)).contains { $0.contains("kaputt") }, "Kaputte Dateien stören nicht")
+        let inhalt = try FileManager.default.contentsOfDirectory(atPath: ordner.path)
+        pruefe(m3.meldung != nil && inhalt.contains { $0.contains("kaputt") }, "Kaputte Dateien stören nicht")
         pruefe(merkmal(rgba: [], breite: 0, hoehe: 0, bytes: 0, stand: 0) == nil && merkmal(rgba: [1, 2], breite: 100, hoehe: 100, bytes: 0, stand: 0) == nil, "Kaputtes Bild")
 
         // 50.000 Aufnahmen: zufällige Muster, dazu 500 gleiche Paare und 3.000 fast weiße Bilder.

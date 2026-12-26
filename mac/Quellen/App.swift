@@ -36,7 +36,7 @@ final class Helfer: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Öffnet mit erfundenen Bildern jede Seite, entscheidet, löscht und beendet sich. Aufruf: --selbsttest Ordner
+/// Öffnet mit erfundenen Bildern jede Seite, entscheidet, löscht und beendet sich. Aufruf: --selbsttest Ordner, mit „-“ ohne Bildschirmfotos
 @MainActor enum Selbsttest {
     static func starten(_ m: Modell) {
         guard let i = CommandLine.arguments.firstIndex(of: "--selbsttest"), CommandLine.arguments.count > i + 1, m.mediathek is ProbeFotos else { return }
@@ -51,12 +51,12 @@ final class Helfer: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(nanoseconds: 1_300_000_000)
                 let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
                 p.arguments = ["-x", "-o", "-l\(NSApp.windows.first { $0.isVisible }?.windowNumber ?? 0)", "\(ordner)/\(name).png"]
-                try? p.run(); p.waitUntilExit()
+                if ordner != "-" { try? p.run(); p.waitUntilExit() }
                 pruefe(NSApp.windows.contains { $0.isVisible }, "Seite \(name)")
             }
             @MainActor func knips(_ name: String) {
                 let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-                p.arguments = ["-x", "\(ordner)/\(name).png"]; try? p.run(); p.waitUntilExit()
+                p.arguments = ["-x", "\(ordner)/\(name).png"]; if ordner != "-" { try? p.run(); p.waitUntilExit() }
             }
             // Echte Tasten- und Mausereignisse. Orte als Anteil des Fensters, von links oben.
             @MainActor func taste(_ code: UInt16, _ zeichen: String, _ mods: NSEvent.ModifierFlags = []) async {

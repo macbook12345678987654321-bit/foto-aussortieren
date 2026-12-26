@@ -93,10 +93,11 @@ jobs:
         if: matrix.mac == 'macos-26-intel' && github.ref != 'refs/heads/main'
         run: |
           cd "$RUNNER_TEMP"; git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" klon
-          app="klon/Fotos aussortieren.app"; mkdir -p klonbilder
+          app="klon/Fotos aussortieren.app"
           codesign --verify --strict "$app" && echo "ok   Klon: Signatur gültig"
           if xattr -r "$app" | grep -q quarantine; then echo "error: Quarantäne"; exit 1; else echo "ok   Klon: keine Quarantäne, also keine Warnung"; fi
-          open -W --stdout klon.log --stderr klon.log "$app" --args --selbsttest "$PWD/klonbilder" & pid=$!
+          open -W --stdout klon.log --stderr klon.log "$app" --args --selbsttest - & pid=$!
           ( sleep 150; pkill -9 -x FotosAussortieren ) & 
           wait $pid || true
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i FotosAus && { echo 'error: Absturzbericht gefunden'; exit 1; } || echo 'ok   Klon: kein Absturzbericht'
           cat klon.log; grep -q "Selbsttest bestanden" klon.log && echo "ok   Klon: App per Doppelklick-Weg gestartet und alles bestanden"

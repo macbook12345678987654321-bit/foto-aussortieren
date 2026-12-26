@@ -1,40 +1,78 @@
 // Prüft Regeln und Ablauf mit erfundenen Fotos. Aufruf: mac/bauen.sh test
+import CoreGraphics
 import Foundation
 
-func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok   \(was)") } else { print("::error::FEHLER \(was) (Zeile \(zeile))"); exit(1) } }
+func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok   \(was)") } else { print("error: FEHLER \(was) (Zeile \(zeile))"); exit(1) } }
 
 @main struct Test {
     @MainActor static func main() async throws {
         pruefe(richtung(120, 10) == .behalten && richtung(-120, 10) == .weg && richtung(50, 0) == nil && richtung(120, 200) == nil, "Wischrichtung")
         let ordner = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), datei = ordner.appendingPathComponent("stand.json")
-        let p = ProbeFotos(10), m = Modell(p, Ablage(datei))
-        await m.starten()
-        pruefe(m.stapel.count == 10 && m.offenGesamt == 10 && m.monatsListe.count > 1, "Laden und Monate")
+        let p = ProbeFotos(runden: 8), n = p.fotos.count, m = Modell(p, Ablage(datei))
+        await m.starten(); await m.warteAufAnalyse()
+        pruefe(m.stapel.count == n && m.offenGesamt == n && m.monatsListe.count > 1 && m.merkmale.count == n, "Laden und Untersuchen")
+        let d = m.gruppen[.duplikate] ?? [], a = m.gruppen[.aehnlich] ?? []
+        pruefe(d.count == 16 && d.allSatisfy { $0.count == 2 }, "Alle Duplikate gefunden, keine falschen (\(d.count))")
+        pruefe(a.count == 8 && a.allSatisfy { $0.count == 3 }, "Alle ähnlichen gefunden, keine falschen (\(a.map(\.count)))")
+        pruefe(d.allSatisfy { g in m.vorschlag(g).count == 1 && !g.contains { $0.favorit && m.vorschlag(g).contains($0.id) } }, "Bestes bleibt, Favorit nie vorgeschlagen")
+        pruefe(d.filter { !$0.contains { $0.favorit } }.allSatisfy { g in g.first { $0.id == m.bestesFoto(g) }?.breite == 4000 }, "Höhere Auflösung bleibt")
+        pruefe(m.listen[.screenshots]?.count == 16 && m.listen[.videos]?.count == 8 && m.listen[.unscharf]?.count == 8 && m.listen[.gross]?.count == 8, "Kategorien \(m.listen.mapValues(\.count))")
+
         let erstes = m.stapel[0].id
         m.entscheide(.weg); m.entscheide(.weg); m.entscheide(.behalten)
-        pruefe(m.korb.count == 2 && m.stapel.count == 7, "Entscheiden")
+        pruefe(m.korb.count == 2 && m.stapel.count == n - 3, "Entscheiden")
         m.zurueck(); m.zurueck(); m.zurueck()
-        pruefe(m.stapel.count == 10 && m.stapel[0].id == erstes && m.korb.isEmpty, "Rückgängig")
-        for _ in 0..<4 { m.entscheide(.weg) }
-        m.entscheide(.behalten)
-        m.retten(m.korb[0].id)
-        pruefe(m.korb.count == 3, "Retten")
+        pruefe(m.stapel.count == n && m.stapel[0].id == erstes && m.korb.isEmpty, "Rückgängig")
+        m.markiere([erstes], .behalten); m.markiere([erstes, m.stapel[3].id], .weg); m.zurueck()
+        pruefe(m.stand.eintraege == [erstes: .behalten], "Sammelschritt stellt den alten Stand her")
+        m.zurueck(); m.zurueck()
+        let weg = d.flatMap { m.vorschlag($0) }
+        m.markiere(weg, .weg)
+        pruefe(m.korb.count == 16 && m.gruppen[.duplikate]?.isEmpty == true, "Vorschläge übernehmen")
+        m.markiere([weg[0]], .behalten)
+        pruefe(m.korb.count == 15, "Retten")
+        m.markiere(["gibt-es-nicht"], .weg); pruefe(m.korb.count == 15, "Unbekanntes wird ignoriert")
         m.beenden()
-        let m2 = Modell(p, Ablage(datei)); await m2.starten()
-        pruefe(m2.korb == m.korb && m2.stapel.count == 5, "Neustart behält den Stand")
+
+        let m2 = Modell(p, Ablage(datei)); await m2.starten(); await m2.warteAufAnalyse()
+        pruefe(m2.korb == m.korb && m2.merkmale == m.merkmale, "Neustart behält alles")
         p.ablehnen = true; await m2.loeschen()
-        pruefe(m2.korb.count == 3 && p.fotos.count == 10, "Ablehnen ändert nichts")
+        pruefe(m2.korb.count == 15 && p.fotos.count == n, "Ablehnen ändert nichts")
         p.ablehnen = false
         let ziel = Set(m2.korb.map(\.id)); await m2.loeschen()
-        pruefe(m2.korb.isEmpty && p.fotos.count == 7 && p.fotos.allSatisfy { !ziel.contains($0.id) }, "Nur der Papierkorb wird gelöscht")
-        m2.ort = .monat(m2.monatsListe.last!.id)
-        pruefe(m2.stapel.allSatisfy { $0.monat == m2.monatsListe.last!.id } && !m2.stapel.isEmpty, "Monat wählen")
-        m2.neuZeigen(); m2.ort = .alle
-        pruefe(m2.stapel.count == 7, "Behaltene wieder zeigen")
+        pruefe(m2.korb.isEmpty && p.fotos.count == n - 15 && p.fotos.allSatisfy { !ziel.contains($0.id) }, "Nur der Papierkorb wird gelöscht")
+        while !m2.stand.verlauf.isEmpty { m2.zurueck() }
+        pruefe(m2.korb.isEmpty && m2.stand.eintraege.isEmpty, "Rückgängig nach dem Löschen ist harmlos")
+        if let letzter = m2.monatsListe.last { m2.ort = .monat(letzter.id); pruefe(!m2.stapel.isEmpty && m2.stapel.allSatisfy { $0.monat == letzter.id }, "Monat wählen") }
+        m2.strenge = .locker; await m2.warteAufAnalyse(); m2.strenge = .streng; await m2.warteAufAnalyse()
+        // Fotos verschwinden von außen, etwa in der Fotos-App.
+        p.fotos.removeFirst(20); await m2.neuLaden(); await m2.warteAufAnalyse()
+        pruefe(m2.gesamt == p.fotos.count, "Änderung von außen")
+        p.fotos.removeAll(); await m2.neuLaden(); await m2.warteAufAnalyse(); m2.entscheide(.weg); m2.zurueck(); await m2.loeschen()
+        pruefe(m2.gesamt == 0 && m2.stapel.isEmpty, "Leere Mediathek")
         m2.beenden()
-        try Data("kaputt".utf8).write(to: datei)
-        let m3 = Modell(p, Ablage(datei))
-        pruefe(m3.meldung != nil && (try FileManager.default.contentsOfDirectory(atPath: ordner.path)).contains { $0.contains("kaputt") }, "Kaputter Stand wird aufgehoben")
+        try Data("kaputt".utf8).write(to: datei); try Data("kaputt".utf8).write(to: ordner.appendingPathComponent("analyse.plist"))
+        let m3 = Modell(p, Ablage(datei)); await m3.starten()
+        pruefe(m3.meldung != nil && (try FileManager.default.contentsOfDirectory(atPath: ordner.path)).contains { $0.contains("kaputt") }, "Kaputte Dateien stören nicht")
+        pruefe(merkmal(rgba: [], breite: 0, hoehe: 0, bytes: 0, stand: 0) == nil && merkmal(rgba: [1, 2], breite: 100, hoehe: 100, bytes: 0, stand: 0) == nil, "Kaputtes Bild")
+
+        // 50.000 Aufnahmen: zufällige Muster, dazu 500 gleiche Paare und 3.000 fast weiße Bilder.
+        var z = SystemRandomNumberGenerator(), v: [Vergleichsbild] = [], gross: [Foto] = []
+        for i in 0..<50_000 {
+            let hell = i % 17 == 0
+            var g = Data(count: 576)
+            if i % 100 == 1, let l = v.last { g = Data(l.grau) } else { let mu = (0..<64).map { _ in hell ? UInt8.random(in: 235...255, using: &z) : UInt8.random(in: 0...255, using: &z) }; for k in 0..<576 { g[k] = mu[k / 72 * 8 + k % 24 / 3] } }
+            let f = Foto(id: "\(i)", datum: Date(timeIntervalSince1970: Double(i) * 1000)), x = Merkmal(grau: g, farbe: Data(count: 48), kontrast: 900, schaerfe: 1, bytes: 1, stand: 0)
+            gross.append(f); if let b = Vergleichsbild(f, x) { v.append(b) }
+        }
+        let t0 = Date(), dd = duplikate(v), t1 = Date(); _ = aehnliche(v, .normal); let t2 = Date()
+        print("     50.000 vergleichen: Duplikate \(t1.timeIntervalSince(t0)) s, ähnliche \(t2.timeIntervalSince(t1)) s, \(dd.count) Gruppen")
+        pruefe(dd.count >= 495 && t2.timeIntervalSince(t0) < 60, "Große Mediathek vergleichen")
+        p.fotos = gross
+        let m4 = Modell(p, Ablage(ordner.appendingPathComponent("gross/stand.json"))); await m4.starten(); await m4.warteAufAnalyse()
+        let t3 = Date(); for _ in 0..<20 { m4.entscheide(.weg) }; let je = Date().timeIntervalSince(t3) / 20
+        print("     Wischen bei 50.000: \(je * 1000) ms"); pruefe(m4.korb.count == 20 && je < 0.3, "Große Mediathek wischen")
+        m4.beenden()
         print("Alle Prüfungen bestanden.")
     }
 }

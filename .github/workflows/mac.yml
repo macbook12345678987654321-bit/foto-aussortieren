@@ -5,29 +5,66 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   bauen:
-    runs-on: macos-latest
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-14, macos-15]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Prüfen und bauen
+      - name: Regeln und Ablauf
+        run: sw_vers; swiftc --version; mac/bauen.sh test
+      - name: Bauen
+        run: mac/bauen.sh && codesign --verify --strict "mac/bau/Fotos aussortieren.app" && lipo -info "mac/bau/Fotos aussortieren.app/Contents/MacOS/FotosAussortieren"
+      - name: Oberfläche, jede Seite
         run: |
-          set -o pipefail
-          melden() { tee "$1.log" || true; }
-          mac/bauen.sh test 2>&1 | melden test || { grep -E 'error' test.log | head -9 | sed 's/^/::error::/'; exit 1; }
-          mac/bauen.sh 2>&1 | melden bau || { grep -E 'error' bau.log | head -9 | sed 's/^/::error::/'; exit 1; }
-      - name: Start mit erfundenen Bildern
+          mkdir -p bilder
+          "mac/bau/Fotos aussortieren.app/Contents/MacOS/FotosAussortieren" --selbsttest "$PWD/bilder" & pid=$!
+          ( sleep 150; kill -9 $pid ) 2>/dev/null & 
+          wait $pid
+      - name: Echte Fotos-Mediathek
         run: |
-          app="mac/bau/Fotos aussortieren.app"
-          codesign --verify --strict "$app"
-          "$app/Contents/MacOS/FotosAussortieren" --probe & pid=$!
-          sleep 8
-          kill -0 $pid || { echo "::error::Die App ist beim Start abgestürzt"; exit 1; }
-          screencapture -x bild.png || true
-          kill $pid
-      - run: ditto -c -k --keepParent "mac/bau/Fotos aussortieren.app" Fotos-aussortieren.zip
+          mac/bauen.sh echttest
+          for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
+            sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,flags) VALUES ('kTCCServicePhotos','io.github.foto-aussortieren.test',0,2,3,2,0);" || true
+          done
+          open -a Photos; sleep 12; osascript -e 'quit app "Photos"' || true
+          cat > klick.scpt <<'S'
+          repeat 60 times
+            tell application "System Events"
+              repeat with p in (every process whose visible is true or background only is true)
+                try
+                  repeat with w in windows of p
+                    repeat with n in {"Delete", "Löschen"}
+                      if exists button n of w then click button n of w
+                      if exists sheet 1 of w then
+                        if exists button n of sheet 1 of w then click button n of sheet 1 of w
+                      end if
+                    end repeat
+                  end repeat
+                end try
+              end repeat
+            end tell
+            delay 1
+          end repeat
+          S
+          ( osascript klick.scpt || true ) > klick.log 2>&1 &
+          ( sleep 45; screencapture -x bilder/echt.png ) &
+          CI=true open -W --stdout echt.log --stderr echt.log --env CI=true mac/bau/Echttest.app || true
+          cat echt.log klick.log
+          grep -q "Echttest bestanden" echt.log
+      - name: Packen
+        if: success() || failure()
+        run: cd mac/bau && tar czf ../../app.tgz "Fotos aussortieren.app"
       - uses: actions/upload-artifact@v4
-        with: { name: Fotos-aussortieren-Mac, path: Fotos-aussortieren.zip }
+        if: success() || failure()
+        with: { name: "app-${{ matrix.mac }}", path: app.tgz, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
-        with: { name: bildschirmfoto, path: bild.png, if-no-files-found: ignore }
+        if: success() || failure()
+        with: { name: "bilder-${{ matrix.mac }}", path: bilder, if-no-files-found: ignore }

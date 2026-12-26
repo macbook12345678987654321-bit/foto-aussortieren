@@ -12,6 +12,8 @@ protocol Mediathek: AnyObject {
     func laden() async -> [Foto]
     func bild(_ id: String, seite: CGFloat) async -> NSImage?
     func film(_ id: String) async -> AVPlayerItem?
+    /// Fingerabdruck fürs Vergleichen. Lädt nichts aus dem Internet.
+    func merkmal(_ f: Foto) async -> Merkmal?
     /// Liefert die Kennungen, die danach wirklich nicht mehr da sind. Leer, wenn abgelehnt wurde.
     func loeschen(_ ids: [String]) async throws -> Set<String>
 }
@@ -43,7 +45,8 @@ final class AppleFotos: NSObject, Mediathek, PHPhotoLibraryChangeObserver {
             var liste: [Foto] = []
             PHAsset.fetchAssets(with: o).enumerateObjects { a, _, _ in
                 guard a.mediaType == .image || a.mediaType == .video, a.canPerform(.delete) else { return }
-                liste.append(Foto(id: a.localIdentifier, datum: a.creationDate, video: a.mediaType == .video, dauer: a.duration))
+                liste.append(Foto(id: a.localIdentifier, datum: a.creationDate, video: a.mediaType == .video, dauer: a.mediaType == .video ? a.duration : 0, screenshot: a.mediaSubtypes.contains(.photoScreenshot),
+                                  favorit: a.isFavorite, breite: a.pixelWidth, hoehe: a.pixelHeight, geaendert: a.modificationDate?.timeIntervalSince1970 ?? 0))
             }
             return liste
         }.value
@@ -52,23 +55,43 @@ final class AppleFotos: NSObject, Mediathek, PHPhotoLibraryChangeObserver {
 
     func bild(_ id: String, seite: CGFloat) async -> NSImage? {
         guard let a = asset(id) else { return nil }
+        return await holen(a, seite, .highQualityFormat, netz: true) // Originale können in iCloud liegen.
+    }
+    private func holen(_ a: PHAsset, _ seite: CGFloat, _ art: PHImageRequestOptionsDeliveryMode, netz: Bool) async -> NSImage? {
         let o = PHImageRequestOptions()
-        o.deliveryMode = .highQualityFormat
+        o.deliveryMode = art
         o.resizeMode = .fast
-        o.isNetworkAccessAllowed = true // Originale können in iCloud liegen.
+        o.isNetworkAccessAllowed = netz
+        let einmal = Einmal()
         return await withCheckedContinuation { c in
-            var offen = true
             bilder.requestImage(for: a, targetSize: CGSize(width: seite, height: seite), contentMode: .aspectFit, options: o) { b, _ in
-                if offen { offen = false; c.resume(returning: b) }
+                if einmal.erstes() { c.resume(returning: b) }
             }
+        }
+    }
+    func merkmal(_ f: Foto) async -> Merkmal? {
+        guard let a = asset(f.id) else { return nil }
+        var b = await holen(a, 256, .highQualityFormat, netz: false)
+        if b == nil { b = await holen(a, 256, .fastFormat, netz: false) }
+        guard let b else { return nil }
+        return await Task.detached(priority: .utility) {
+            guard let c = b.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            return bildMerkmal(c, bytes: Self.bytes(a), stand: f.geaendert)
+        }.value
+    }
+    /// Apple gibt die Dateigröße nur inoffiziell heraus. Fehlt sie, gilt sie als unbekannt.
+    private static func bytes(_ a: PHAsset) -> Int64 {
+        PHAssetResource.assetResources(for: a).reduce(0) { s, r in
+            guard r.responds(to: NSSelectorFromString("fileSize")), let n = r.value(forKey: "fileSize") as? NSNumber else { return s }
+            return s + max(0, n.int64Value)
         }
     }
     func film(_ id: String) async -> AVPlayerItem? {
         guard let a = asset(id) else { return nil }
-        let o = PHVideoRequestOptions()
+        let o = PHVideoRequestOptions(), einmal = Einmal()
         o.isNetworkAccessAllowed = true
         return await withCheckedContinuation { c in
-            bilder.requestPlayerItem(forVideo: a, options: o) { i, _ in c.resume(returning: i) }
+            bilder.requestPlayerItem(forVideo: a, options: o) { i, _ in if einmal.erstes() { c.resume(returning: i) } }
         }
     }
     func loeschen(_ ids: [String]) async throws -> Set<String> {
@@ -83,26 +106,72 @@ final class AppleFotos: NSObject, Mediathek, PHPhotoLibraryChangeObserver {
     }
 }
 
+/// Innerhalb der Klassen verdeckt deren Methode die freie Funktion gleichen Namens.
+private func bildMerkmal(_ b: CGImage, bytes: Int64, stand: Double) -> Merkmal? { merkmal(b, bytes: bytes, stand: stand) }
+
+/// Eine Antwort darf nur einmal weitergegeben werden, sonst stürzt Swift ab.
+private final class Einmal: @unchecked Sendable {
+    private let schloss = NSLock()
+    private var frei = true
+    func erstes() -> Bool { schloss.lock(); defer { schloss.unlock() }; defer { frei = false }; return frei }
+}
+
 /// Erfundene Bilder. Damit lässt sich die App ausprobieren und testen, ohne echte Fotos zu berühren.
 final class ProbeFotos: Mediathek {
+    struct Bauplan { var motiv: Int; var versatz = 0.0; var weich = false; var text = false }
     var beiAenderung: (() -> Void)?
-    var fotos: [Foto]
+    var fotos: [Foto] = []
     var ablehnen = false
-    init(_ n: Int) { fotos = (0..<n).map { Foto(id: "probe-\($0)", datum: Date(timeIntervalSince1970: 1_764_000_000 - Double($0) * 500_000), video: false) } }
+    private var plan: [String: Bauplan] = [:]
+
+    /// Je Runde: 6 einzelne, 3 ähnliche, 2 gleiche (eins kleiner), 2 Screenshots, 1 Video, 1 unscharfes, 1 Favorit mit Kopie.
+    init(runden: Int) {
+        var zeit = 1_764_000_000.0
+        func neu(_ b: Bauplan, abstand: Double = 90_000, video: Bool = false, screenshot: Bool = false, favorit: Bool = false, breite: Int = 4000) {
+            zeit -= abstand
+            let id = "probe-\(fotos.count)"
+            plan[id] = b
+            fotos.append(Foto(id: id, datum: Date(timeIntervalSince1970: zeit), video: video, dauer: video ? 75 : 0, screenshot: screenshot, favorit: favorit, breite: breite, hoehe: breite * 3 / 4))
+        }
+        for r in 0..<runden {
+            let m = r * 100
+            for i in 0..<6 { neu(Bauplan(motiv: m + i)) }
+            for i in 0..<3 { neu(Bauplan(motiv: m + 10, versatz: Double(i) * 0.012), abstand: i == 0 ? 90_000 : 4) }
+            neu(Bauplan(motiv: m + 20)); neu(Bauplan(motiv: m + 20), breite: 2000)
+            for i in 0..<2 { neu(Bauplan(motiv: m + 30 + i, text: true), screenshot: true) }
+            neu(Bauplan(motiv: m + 40), video: true)
+            neu(Bauplan(motiv: m + 50, weich: true))
+            neu(Bauplan(motiv: m + 60), breite: 4000); neu(Bauplan(motiv: m + 60), favorit: true, breite: 2000)
+        }
+    }
     func zugriff() async -> Zugriff { .ja }
     func laden() async -> [Foto] { fotos }
     func film(_ id: String) async -> AVPlayerItem? { nil }
-    func bild(_ id: String, seite: CGFloat) async -> NSImage? {
-        let n = Int(id.dropFirst(6)) ?? 0, g = n % 2 == 0 ? NSSize(width: 900, height: 1200) : NSSize(width: 1200, height: 900)
-        return NSImage(size: g, flipped: false) { r in
-            NSColor(hue: CGFloat(n * 47 % 360) / 360, saturation: 0.55, brightness: 0.8, alpha: 1).setFill(); r.fill()
-            ("Probe \(n + 1)" as NSString).draw(at: NSPoint(x: 80, y: r.midY), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 130), .foregroundColor: NSColor.white])
-            return true
-        }
-    }
+    func bild(_ id: String, seite: CGFloat) async -> NSImage? { zeichne(id, Int(min(1200, seite))).map { NSImage(cgImage: $0, size: .zero) } }
+    func merkmal(_ f: Foto) async -> Merkmal? { zeichne(f.id, 256).flatMap { bildMerkmal($0, bytes: Int64(f.breite) * 900 * (f.video ? 20 : 1), stand: f.geaendert) } }
     func loeschen(_ ids: [String]) async throws -> Set<String> {
         if ablehnen { return [] }
         fotos.removeAll { ids.contains($0.id) }
         return Set(ids)
+    }
+    func zeichne(_ id: String, _ w: Int) -> CGImage? {
+        guard let b = plan[id] else { return nil }
+        let h = w * 3 / 4, W = Double(w), H = Double(h)
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        var zufall = UInt64(b.motiv + 1) &* 0x9E37_79B9_7F4A_7C15
+        func z() -> Double { zufall ^= zufall << 13; zufall ^= zufall >> 7; zufall ^= zufall << 17; return Double(zufall % 10_000) / 10_000 }
+        func farbe(_ a: Double = 1) -> CGColor { CGColor(red: z(), green: z(), blue: z(), alpha: a) }
+        if b.weich {
+            let v = CGGradient(colorsSpace: nil, colors: [farbe(), CGColor(gray: 0.95, alpha: 1), CGColor(gray: 0.05, alpha: 1)] as CFArray, locations: nil)
+            if let v { c.drawLinearGradient(v, start: .zero, end: CGPoint(x: W, y: H), options: []) }
+            return c.makeImage()
+        }
+        c.setFillColor(b.text ? CGColor(gray: 1, alpha: 1) : farbe()); c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        for _ in 0..<(b.text ? 14 : 26) {
+            c.setFillColor(b.text ? CGColor(gray: z() * 0.5, alpha: 1) : farbe())
+            let r = CGRect(x: (z() * 1.1 - 0.1 + b.versatz) * W, y: (z() * 1.1 - 0.1) * H, width: (0.08 + z() * (b.text ? 0.6 : 0.25)) * W, height: (b.text ? 0.03 : 0.08 + z() * 0.25) * H)
+            if b.text || z() > 0.5 { c.fill(r) } else { c.fillEllipse(in: r) }
+        }
+        return c.makeImage()
     }
 }

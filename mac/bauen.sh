@@ -6,8 +6,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p bau
 if [ "${1:-}" = test ]; then
-  swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos13.0" Quellen/Kern.swift Quellen/Mediathek.swift Quellen/Modell.swift Test.swift -o bau/test
+  swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos13.0" -O Quellen/Kern.swift Quellen/Vergleich.swift Quellen/Mediathek.swift Quellen/Modell.swift Test.swift -o bau/test
   exec bau/test
+fi
+if [ "${1:-}" = echttest ]; then
+  t=bau/Echttest.app; rm -rf "$t"; mkdir -p "$t/Contents/MacOS"
+  swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos13.0" Quellen/Kern.swift Quellen/Vergleich.swift Quellen/Mediathek.swift Quellen/Modell.swift Echttest.swift -o "$t/Contents/MacOS/FotosAussortieren"
+  sed 's/io.github.foto-aussortieren/io.github.foto-aussortieren.test/' Info.plist > "$t/Contents/Info.plist"
+  codesign --force --sign - "$t"; exit
 fi
 app="bau/Fotos aussortieren.app"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

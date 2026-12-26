@@ -6,10 +6,16 @@ struct Foto: Identifiable, Equatable {
     let datum: Date?
     var video = false
     var dauer: TimeInterval = 0
+    var screenshot = false
+    var favorit = false
+    var breite = 0
+    var hoehe = 0
+    var geaendert = 0.0
     let monat: String
 
-    init(id: String, datum: Date?, video: Bool = false, dauer: TimeInterval = 0) {
-        self.id = id; self.datum = datum; self.video = video; self.dauer = dauer
+    init(id: String, datum: Date?, video: Bool = false, dauer: TimeInterval = 0, screenshot: Bool = false, favorit: Bool = false, breite: Int = 0, hoehe: Int = 0, geaendert: Double = 0) {
+        self.id = id; self.datum = datum; self.video = video; self.dauer = dauer; self.screenshot = screenshot; self.favorit = favorit
+        self.breite = breite; self.hoehe = hoehe; self.geaendert = geaendert
         if let datum {
             let t = Calendar.current.dateComponents([.year, .month], from: datum)
             monat = String(format: "%04d-%02d", t.year ?? 0, t.month ?? 0)
@@ -19,25 +25,34 @@ struct Foto: Identifiable, Equatable {
 
 enum Entscheidung: String, Codable { case behalten, weg }
 
+/// Ein Schritt kann viele Fotos betreffen. Gemerkt wird, was vorher galt.
+struct Schritt: Codable, Equatable { var ids: [String]; var vorher: [String: Entscheidung] }
+
 /// Alle Entscheidungen. Schlüssel ist die eindeutige Kennung aus der Mediathek, nie der Dateiname.
 struct Stand: Codable, Equatable {
     var eintraege: [String: Entscheidung] = [:]
-    var verlauf: [String] = []
+    var verlauf: [Schritt] = []
+    var geloescht = 0
 
-    mutating func entscheide(_ id: String, _ was: Entscheidung) {
-        eintraege[id] = was
-        verlauf.removeAll { $0 == id }
-        verlauf.append(id)
-        if verlauf.count > 500 { verlauf.removeFirst(verlauf.count - 500) }
+    mutating func entscheide(_ ids: [String], _ was: Entscheidung) {
+        guard !ids.isEmpty else { return }
+        var vorher: [String: Entscheidung] = [:]
+        for id in ids { if let e = eintraege[id] { vorher[id] = e } }
+        for id in ids { eintraege[id] = was }
+        verlauf.append(Schritt(ids: ids, vorher: vorher))
+        if verlauf.count > 300 { verlauf.removeFirst(verlauf.count - 300) }
     }
-    mutating func zurueck() -> String? {
-        guard let id = verlauf.popLast() else { return nil }
-        eintraege[id] = nil
-        return id
+    mutating func zurueck() -> [String]? {
+        guard let s = verlauf.popLast() else { return nil }
+        for id in s.ids { eintraege[id] = s.vorher[id] }
+        return s.ids
     }
     mutating func vergiss(_ ids: Set<String>) {
         ids.forEach { eintraege[$0] = nil }
-        verlauf.removeAll { ids.contains($0) }
+        verlauf = verlauf.compactMap { s in
+            let rest = s.ids.filter { !ids.contains($0) }
+            return rest.isEmpty ? nil : Schritt(ids: rest, vorher: s.vorher)
+        }
     }
 }
 
@@ -52,23 +67,12 @@ struct Monat: Identifiable, Equatable {
     }
 }
 
-/// Erwartet nach Datum sortierte Fotos und behält diese Reihenfolge.
-func monate(_ fotos: [Foto], _ stand: Stand) -> [Monat] {
-    var liste: [Monat] = [], ort: [String: Int] = [:]
-    for f in fotos {
-        let i = ort[f.monat] ?? liste.count
-        if i == liste.count { liste.append(Monat(id: f.monat)); ort[f.monat] = i }
-        liste[i].alle += 1
-        if stand.eintraege[f.id] == nil { liste[i].offen += 1 }
-    }
-    return liste
-}
-
 func richtung(_ dx: Double, _ dy: Double) -> Entscheidung? {
     guard abs(dx) > abs(dy), abs(dx) > 110 else { return nil }
     return dx > 0 ? .behalten : .weg
 }
 
+func groesse(_ b: Int64) -> String { ByteCountFormatter.string(fromByteCount: b, countStyle: .file) }
 func anzahl(_ n: Int) -> String { n == 1 ? "1 Aufnahme" : "\(n) Aufnahmen" }
 
 /// Speichert jeden Schritt sofort, aber neben der Oberfläche.
@@ -91,6 +95,19 @@ final class Ablage {
                 try FileManager.default.createDirectory(at: datei.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try JSONEncoder().encode(s).write(to: datei, options: .atomic)
             } catch { DispatchQueue.main.async(execute: fehler) }
+        }
+    }
+    // Die Fingerabdrücke lassen sich jederzeit neu berechnen. Ist die Datei kaputt, wird sie ersetzt.
+    private var merkDatei: URL { datei.deletingLastPathComponent().appendingPathComponent("analyse.plist") }
+    func merkmaleLaden() async -> [String: Merkmal] {
+        let d = merkDatei
+        return await Task.detached { (try? Data(contentsOf: d)).flatMap { try? PropertyListDecoder().decode([String: Merkmal].self, from: $0) } ?? [:] }.value
+    }
+    func merkmaleSpeichern(_ m: [String: Merkmal]) {
+        reihe.async { [merkDatei] in
+            let k = PropertyListEncoder(); k.outputFormat = .binary
+            try? FileManager.default.createDirectory(at: merkDatei.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? k.encode(m).write(to: merkDatei, options: .atomic)
         }
     }
     func fertig() { reihe.sync {} }

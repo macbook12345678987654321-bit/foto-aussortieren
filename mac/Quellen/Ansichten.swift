@@ -9,11 +9,17 @@ struct Hauptfenster: View {
             else if m.zugriff == .nein || m.zugriff == .unklar { KeinZugriff() }
             else {
                 NavigationSplitView { Seitenleiste().navigationSplitViewColumnWidth(min: 210, ideal: 240) } detail: {
-                    if m.ort == .korb { Papierkorb() } else { Sortieren() }
+                    switch m.ort ?? .uebersicht {
+                    case .uebersicht: Uebersicht()
+                    case .korb: Papierkorb()
+                    case .alle, .monat: Sortieren()
+                    case .duplikate, .aehnlich: Gruppen(ort: m.ort ?? .duplikate).id(m.ort)
+                    default: Kategorie(ort: m.ort ?? .screenshots).id(m.ort)
+                    }
                 }
             }
         }
-        .frame(minWidth: 760, minHeight: 540)
+        .frame(minWidth: 820, minHeight: 580)
         .task { await m.starten() }
         .alert("Hinweis", isPresented: Binding(get: { m.meldung != nil }, set: { if !$0 { m.meldung = nil } })) { Button("OK") {} } message: { Text(m.meldung ?? "") }
     }
@@ -24,7 +30,7 @@ struct KeinZugriff: View {
         VStack(spacing: 14) {
             Text("Kein Zugriff auf deine Fotos").font(.title2.bold())
             Text("Schalte „Fotos aussortieren“ in den Systemeinstellungen unter Datenschutz & Sicherheit → Fotos ein und starte die App neu.").multilineTextAlignment(.center)
-            Button("Einstellungen öffnen") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos")!) }.buttonStyle(.borderedProminent)
+            Button("Einstellungen öffnen") { if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos") { NSWorkspace.shared.open(u) } }.buttonStyle(.borderedProminent)
         }.padding(40).frame(maxWidth: 480)
     }
 }
@@ -33,8 +39,12 @@ struct Seitenleiste: View {
     @EnvironmentObject var m: Modell
     var body: some View {
         List(selection: $m.ort) {
-            Label("Alle", systemImage: "photo.on.rectangle").badge(m.offenGesamt).tag(Ort.alle)
+            Label("Übersicht", systemImage: "square.grid.2x2").tag(Ort.uebersicht)
+            Label("Alle durchwischen", systemImage: "hand.draw").badge(m.offenGesamt).tag(Ort.alle)
             Label("Papierkorb", systemImage: "trash").badge(m.korb.count).tag(Ort.korb)
+            Section("Aufräumen") {
+                ForEach(kategorien) { k in Label(k.name, systemImage: k.bild).badge(m.gruppen[k.ort]?.count ?? m.listen[k.ort]?.count ?? 0).tag(k.ort) }
+            }
             Section("Monate") {
                 ForEach(m.monatsListe) { x in
                     Label(x.name, systemImage: x.offen == 0 ? "checkmark.circle.fill" : "circle").badge(x.offen).tag(Ort.monat(x.id))
@@ -42,7 +52,8 @@ struct Seitenleiste: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if m.zugriff == .teilweise { Text("Die App sieht nur einen Teil deiner Fotos.").font(.caption).foregroundStyle(.secondary).padding(10) }
+            if let f = m.fortschritt { VStack(alignment: .leading, spacing: 4) { Text("Fotos werden untersucht: \(f.fertig) von \(f.von)").font(.caption); ProgressView(value: Double(f.fertig), total: Double(max(1, f.von))) }.padding(10).background(.bar) }
+            else if m.zugriff == .teilweise { Text("Die App sieht nur einen Teil deiner Fotos.").font(.caption).foregroundStyle(.secondary).padding(10) }
         }
     }
 }
@@ -95,7 +106,6 @@ struct Sortieren: View {
     @EnvironmentObject var m: Modell
     @State private var zug = CGSize.zero
     @State private var eingabe = Eingabe()
-    @State private var breite: CGFloat = 900
     var body: some View {
         VStack(spacing: 12) {
             if let f = m.stapel.first {
@@ -114,7 +124,6 @@ struct Sortieren: View {
                             .allowsHitTesting(i == 0)
                     }
                 }
-                .background(GeometryReader { g in Color.clear.onAppear { breite = g.size.width }.onChange(of: g.size.width) { breite = $0 } })
                 .gesture(DragGesture(minimumDistance: 8).onChanged { zug = $0.translation }.onEnded { losgelassen($0.translation) })
                 HStack(spacing: 24) {
                     Button { werfen(.weg) } label: { Label("Papierkorb", systemImage: "arrow.left").frame(width: 120) }.tint(.red)
@@ -181,13 +190,10 @@ struct Papierkorb: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Papierkorb").font(.largeTitle.bold())
-                    Text("\(anzahl(m.korb.count)). Noch ist nichts gelöscht. Klick eine an, um sie anzusehen oder zu behalten.")
+                    Text("\(anzahl(m.korb.count))\(m.bytes(m.korb) > 0 ? ", etwa \(groesse(m.bytes(m.korb)))" : ""). Noch ist nichts gelöscht. Klick eine an, um sie anzusehen oder zu behalten.")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 6)], spacing: 6) {
                         ForEach(m.korb) { f in
-                            Button { gross = f } label: {
-                                Color.gray.opacity(0.2).aspectRatio(1, contentMode: .fit).overlay { Bild(id: f.id, seite: 300, fuellen: true) }.clipped()
-                                    .overlay(alignment: .bottomTrailing) { if f.video { Image(systemName: "video.fill").foregroundStyle(.white).padding(5).background(.black.opacity(0.6)).padding(4) } }
-                            }.buttonStyle(.plain)
+                            Button { gross = f } label: { Kachel(foto: f) }.buttonStyle(.plain)
                         }
                     }
                 }.padding(18)
@@ -203,15 +209,7 @@ struct Papierkorb: View {
                 Button("Löschen", role: .destructive) { Task { await m.loeschen() } }
                 Button("Abbrechen", role: .cancel) {}
             } message: { Text("Mit iCloud-Fotos verschwinden sie auf allen deinen Geräten. Danach liegen sie normalerweise noch 30 Tage in Fotos unter „Zuletzt gelöscht“.") }
-            .sheet(item: $gross) { f in
-                VStack(spacing: 12) {
-                    Karte(foto: f, zug: .zero).frame(width: 640, height: 480)
-                    HStack {
-                        Button("Im Papierkorb lassen") { gross = nil }.keyboardShortcut(.cancelAction)
-                        Button("Doch behalten") { m.retten(f.id); gross = nil }.keyboardShortcut(.defaultAction)
-                    }
-                }.padding(18)
-            }
+            .sheet(item: $gross) { f in Vorschau(foto: f, nein: "Im Papierkorb lassen", ja: "Doch behalten") { m.markiere([f.id], .behalten) } }
         }
     }
 }

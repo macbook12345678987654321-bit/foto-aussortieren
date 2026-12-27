@@ -104,6 +104,30 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         pruefe(m3.meldung != nil && inhalt.contains { $0.contains("kaputt") }, "Kaputte Dateien stören nicht")
         pruefe(merkmal(rgba: [], breite: 0, hoehe: 0, bytes: 0, stand: 0) == nil && merkmal(rgba: [1, 2], breite: 100, hoehe: 100, bytes: 0, stand: 0) == nil, "Kaputtes Bild")
 
+        // Reihenfolge, Jahr, Tag, Herz.
+        let q = ProbeFotos(runden: 30), od = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), qd = od.appendingPathComponent("stand.json")
+        try FileManager.default.createDirectory(at: od, withIntermediateDirectories: true); try Data().write(to: od.appendingPathComponent("zufall"))
+        let mq = Modell(q, Ablage(qd)); pruefe(mq.folge == .zufall, "Alte Einstellung „Zufällig“ übernommen")
+        await mq.starten(); await mq.warteAufAnalyse()
+        mq.folge = .gross; let gr = mq.stapel.map { mq.merkmale[$0.id]?.bytes ?? 0 }
+        pruefe(gr.count == q.fotos.count && gr == gr.sorted(by: >), "Größte zuerst")
+        mq.folge = .alt; pruefe(mq.stapel.map(\.id) == q.fotos.map(\.id).reversed(), "Älteste zuerst"); mq.beenden()
+        let mr = Modell(q, Ablage(qd)); pruefe(mr.folge == .alt, "Reihenfolge gemerkt"); await mr.starten(); await mr.warteAufAnalyse(); mr.folge = .neu
+        pruefe(mr.jahre.count == 2 && mr.jahre.reduce(0) { $0 + $1.alle } == q.fotos.count, "Jahre gezählt \(mr.jahre)")
+        if let j = mr.jahre.last { mr.ort = .jahr(j.id); pruefe(mr.stapel.count == j.alle && mr.stapel.allSatisfy { $0.monat.hasPrefix(j.id) }, "Jahr durchwischen") }
+        mr.entscheide(.behalten); if let j = mr.jahre.first { mr.ort = .jahr(j.id) }; mr.zurueck(); pruefe(mr.ort == .alle, "Jahr: rückgängig aus anderem Jahr")
+        let vorbild = q.fotos[20]
+        mr.jetzt = { (vorbild.datum ?? Date()) }; mr.ort = .tag
+        pruefe(!mr.stapel.contains(vorbild), "An diesem Tag: nicht aus diesem Jahr")
+        mr.jetzt = { Calendar.current.date(byAdding: .year, value: 3, to: vorbild.datum ?? Date()) ?? Date() }; mr.ort = .alle; mr.ort = .tag
+        pruefe(mr.stapel.contains(vorbild) && mr.stapel.allSatisfy { $0.tag == vorbild.tag } && mr.heuteOffen == mr.stapel.count, "An diesem Tag")
+        mr.ort = .screenshots; let schirm = mr.listen[.screenshots]?.count ?? 0; mr.ort = .alle
+        while let f = mr.stapel.first, !f.screenshot { mr.entscheide(.behalten) }
+        let hid = mr.stapel.first?.id; await mr.favorisiere()
+        pruefe(mr.stapel.first?.id == hid && mr.stapel.first?.favorit == true && q.fotos.first { $0.id == hid }?.favorit == true && mr.listen[.screenshots]?.count == schirm - 1, "Herz gesetzt, fehlt beim Sammellöschen")
+        q.ablehnen = true; await mr.favorisiere(); pruefe(mr.meldung != nil && mr.stapel.first?.favorit == true, "Herz abgelehnt: Hinweis, nichts geändert")
+        mr.beenden()
+
         // 50.000 Aufnahmen: zufällige Muster, dazu 500 gleiche Paare und 3.000 fast weiße Bilder.
         var z = SystemRandomNumberGenerator(), v: [Vergleichsbild] = [], gross: [Foto] = []
         for i in 0..<50_000 {
@@ -123,6 +147,9 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         m4.zufall = true
         let t4 = Date(); for _ in 0..<20 { m4.entscheide(.behalten) }; let jz = Date().timeIntervalSince(t4) / 20
         print("     Zufällig wischen bei 50.000: \(jz * 1000) ms"); pruefe(jz < 0.3, "Große Mediathek zufällig wischen")
+        m4.folge = .gross
+        let t5 = Date(); for _ in 0..<20 { m4.entscheide(.behalten) }; let jg = Date().timeIntervalSince(t5) / 20
+        print("     Größte zuerst bei 50.000: \(jg * 1000) ms"); pruefe(jg < 0.3, "Große Mediathek nach Größe wischen")
         m4.beenden()
         print("Alle Prüfungen bestanden.")
     }

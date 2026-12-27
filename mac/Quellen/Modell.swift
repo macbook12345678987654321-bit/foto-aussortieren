@@ -1,6 +1,6 @@
 import Foundation
 
-enum Ort: Hashable { case uebersicht, alle, monat(String), duplikate, aehnlich, screenshots, videos, gross, unscharf, motiv(Motiv), korb }
+enum Ort: Hashable { case uebersicht, alle, tag, jahr(String), monat(String), duplikate, aehnlich, screenshots, videos, gross, unscharf, motiv(Motiv), korb }
 
 /// Nachfrage und große Ansicht. Beides liegt im Hauptfenster: Apples eigene Dialogfenster ließen die App beim Öffnen manchmal einfrieren.
 struct Frage { let titel: String, text: String, knopf: String, tun: @MainActor () -> Void }
@@ -23,8 +23,12 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     @Published private(set) var gesamt = 0
     @Published var ort: Ort? = .uebersicht { didSet { if ort != oldValue { rechnen() } } }
     @Published var strenge = Strenge.normal { didSet { if strenge != oldValue { gruppieren() } } }
-    /// Durchwischen in zufälliger Reihenfolge statt nach Datum.
-    @Published var zufall: Bool { didSet { if zufall != oldValue { ablage.zufall = zufall; vorn = nil; rechnen() } } }
+    @Published var folge: Folge { didSet { if folge != oldValue { ablage.folge = folge; vorn = nil; reihen(); rechnen() } } }
+    var zufall: Bool { get { folge == .zufall } set { folge = newValue ? .zufall : .neu } }
+    @Published private(set) var jahre: [Monat] = []
+    /// Offene Aufnahmen von heute aus früheren Jahren.
+    @Published private(set) var heuteOffen = 0
+    var jetzt: () -> Date = { Date() }
     @Published var meldung: String?
     @Published var frage: Frage?
     @Published var blick: Blick?
@@ -33,8 +37,8 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     private let ablage: Ablage
     /// Neueste zuerst.
     private var fotos: [Foto] = [] { didSet { ordnen() } }
-    /// Stellen in `fotos`, zufällig gemischt.
-    private var gemischt: [Int] = []
+    /// Stellen in `fotos` in der gewählten Reihenfolge. Leer heißt: neueste zuerst.
+    private var gereiht: [Int] = []
     private var platz: [String: Int] = [:]
     private var los: [String: UInt32] = [:]
     private var nachId: [String: Foto] = [:]
@@ -58,7 +62,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     init(_ m: Mediathek, _ a: Ablage) {
         mediathek = m; ablage = a
         let (s, kaputt) = a.laden()
-        stand = s; zufall = a.zufall
+        stand = s; folge = a.folge
         if kaputt { meldung = "Der gespeicherte Stand war nicht lesbar und wurde beiseitegelegt. Du fängst neu an, deine Fotos sind unverändert." }
         m.beiAenderung = { [weak self] in Task { @MainActor in self?.geaendert() } }
     }
@@ -74,7 +78,15 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
         platz = Dictionary(fotos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         for f in fotos where los[f.id] == nil { los[f.id] = .random(in: 0 ... .max) }
         motivStelle = fotos.map(motivBits)
-        gemischt = fotos.enumerated().map { (los[$1.id] ?? 0, $0) }.sorted { $0 < $1 }.map(\.1)
+        reihen()
+    }
+    private func reihen() {
+        switch folge {
+        case .neu: gereiht = []
+        case .alt: gereiht = Array(fotos.indices.reversed())
+        case .gross: gereiht = fotos.enumerated().map { (-(merkmale[$1.id]?.bytes ?? 0), $0) }.sorted { $0 < $1 }.map(\.1)
+        case .zufall: gereiht = fotos.enumerated().map { (los[$1.id] ?? 0, $0) }.sorted { $0 < $1 }.map(\.1)
+        }
     }
     /// Die Aufnahmen direkt davor und danach in der ganzen Mediathek, auch schon entschiedene.
     func nachbarn(_ f: Foto) -> (davor: Foto?, danach: Foto?) {
@@ -144,6 +156,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
             }
         }
         nichtLesbar = uebersprungen.count
+        if folge == .gross { vorn = stapel.first?.id; reihen() } // Das Bild vorn bleibt liegen.
         merkmaleSichern()
     }
     private func merkmaleSichern() { ablage.merkmaleSpeichern(merkmale.filter { nachId[$0.key] != nil }) }
@@ -213,25 +226,34 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     // MARK: Ansichten rechnen
     private func rechnen() {
         // Einmal holen: Jeder Zugriff auf eine @Published-Eigenschaft kostet, und die Schleife läuft über die ganze Mediathek.
-        let eintraege = stand.eintraege, zufall = self.zufall, fotos = self.fotos, motivStelle = self.motivStelle, merkmale = self.merkmale
-        var letzterMonat = "", letzteStelle = -1
+        let eintraege = stand.eintraege, anders = folge != .neu, gereiht = self.gereiht, fotos = self.fotos, motivStelle = self.motivStelle, merkmale = self.merkmale
+        let h = Calendar.current.dateComponents([.year, .month, .day], from: jetzt()), heute = (h.month ?? 0) * 100 + (h.day ?? 0), diesesJahr = String(format: "%04d", h.year ?? 0)
+        var letzterMonat = "", letzteStelle = -1, monatPasst = true, frueher = false, nurHeute = false, heuteZahl = 0
+        if case .tag = ort { nurHeute = true }
         var ms: [Monat] = [], wo: [String: Int] = [:], k: [Foto] = [], s: [Foto] = []
         var l: [Ort: [Foto]] = [.screenshots: [], .videos: [], .gross: [], .unscharf: []]
-        var monat: String?, nurMotiv = 0
+        var monat: String?, jahr: String?, nurMotiv = 0
         if case .motiv(let x) = ort { nurMotiv = 1 << x.rawValue }
         var ml = [[Foto]](repeating: [], count: Motiv.allCases.count)
         if case .monat(let m) = ort { monat = m }
-        var passt = [Bool](repeating: false, count: zufall ? fotos.count : 0)
+        if case .jahr(let j) = ort { jahr = j }
+        var passt = [Bool](repeating: false, count: anders ? fotos.count : 0)
         for (stelle, f) in fotos.enumerated() {
             let e = eintraege[f.id], i = letzteStelle >= 0 && f.monat == letzterMonat ? letzteStelle : wo[f.monat] ?? ms.count
             if i == ms.count { ms.append(Monat(id: f.monat)); wo[f.monat] = i }
+            if i != letzteStelle {
+                monatPasst = (monat == nil || monat == f.monat) && (jahr == nil || f.monat.hasPrefix(jahr ?? ""))
+                frueher = !f.monat.hasPrefix(diesesJahr)
+            }
             letzterMonat = f.monat; letzteStelle = i
             ms[i].alle += 1
             if e == .weg { k.append(f) }
             guard e == nil else { continue }
             ms[i].offen += 1
             let bits = motivStelle[stelle]
-            if monat == nil || monat == f.monat, nurMotiv == 0 || bits & nurMotiv != 0 { if zufall { passt[stelle] = true } else { s.append(f) } }
+            let vonHeute = frueher && f.tag == heute
+            if vonHeute { heuteZahl += 1 }
+            if monatPasst, !nurHeute || vonHeute, nurMotiv == 0 || bits & nurMotiv != 0 { if anders { passt[stelle] = true } else { s.append(f) } }
             guard !f.favorit else { continue } // Favoriten nie zum Sammellöschen anbieten.
             var rest = bits
             while rest != 0 { ml[rest.trailingZeroBitCount].append(f); rest &= rest - 1 }
@@ -243,9 +265,16 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
             }
         }
         for x in Motiv.allCases { l[.motiv(x)] = ml[x.rawValue] }
-        if zufall { s = gemischt.compactMap { passt[$0] ? fotos[$0] : nil } }
+        if anders { s = gereiht.compactMap { passt[$0] ? fotos[$0] : nil } }
         for o in [Ort.gross, .videos] { l[o]?.sort { (merkmale[$0.id]?.bytes ?? 0) > (merkmale[$1.id]?.bytes ?? 0) } }
         if let i = s.firstIndex(where: { $0.id == vorn }) { s.insert(s.remove(at: i), at: 0) }
+        var js: [Monat] = []
+        for x in ms {
+            let j = String(x.id.prefix(4))
+            if js.last?.id != j { js.append(Monat(id: j)) }
+            js[js.count - 1].alle += x.alle; js[js.count - 1].offen += x.offen
+        }
+        jahre = js; heuteOffen = heuteZahl
         monatsListe = ms; korb = k; stapel = s; listen = l
         gruppen = rohGruppen.mapValues { $0.compactMap { ids in
             let g = ids.compactMap { nachId[$0] }.filter { eintraege[$0.id] != .weg }
@@ -273,10 +302,27 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
             guard let f = da.first else { continue }
             vorn = f.id
             if case .monat(let m) = ort, m != f.monat { ort = .alle }
+            if case .jahr(let j) = ort, !f.monat.hasPrefix(j) { ort = .alle }
+            if case .tag = ort, !stapelPasst(f) { ort = .alle }
             if case .motiv(let x) = ort, !motiveVon(f).contains(x) { ort = .alle }
             break
         }
         sichern()
+    }
+    private func stapelPasst(_ f: Foto) -> Bool {
+        let h = Calendar.current.dateComponents([.year, .month, .day], from: jetzt())
+        return f.tag == (h.month ?? 0) * 100 + (h.day ?? 0) && !f.monat.hasPrefix(String(format: "%04d", h.year ?? 0))
+    }
+    /// Herz in Fotos an oder aus. Entscheidet nichts, das Bild bleibt vorn.
+    func favorisiere() async {
+        guard !loescht, let f = stapel.first else { return }
+        do {
+            try await mediathek.favorit(f.id, !f.favorit)
+            guard let i = platz[f.id], fotos[i].id == f.id else { return }
+            fotos[i].favorit = !f.favorit; nachId[f.id] = fotos[i]
+            if stapel.first?.id == f.id { vorn = f.id }
+            rechnen()
+        } catch { meldung = "Das Herz ließ sich nicht setzen: \(error.localizedDescription)" }
     }
     func neuZeigen() { guard !loescht else { return }; stand.vergiss(Set(stand.eintraege.filter { $0.value == .behalten }.keys)); sichern() }
 

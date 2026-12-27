@@ -14,15 +14,25 @@ struct Foto: Identifiable, Equatable {
     /// Was schon die Mediathek weiß: Selfie, Panorama, Serie, Bildschirmaufnahme.
     var arten = Motive()
     let monat: String
+    /// Monat × 100 + Tag, 0 ohne Datum. Für „An diesem Tag“.
+    let tag: Int
 
     init(id: String, datum: Date?, video: Bool = false, dauer: TimeInterval = 0, screenshot: Bool = false, favorit: Bool = false, breite: Int = 0, hoehe: Int = 0, geaendert: Double = 0, arten: Motive = Motive()) {
         self.id = id; self.datum = datum; self.video = video; self.dauer = dauer; self.screenshot = screenshot; self.favorit = favorit
         self.breite = breite; self.hoehe = hoehe; self.geaendert = geaendert; self.arten = arten
         if let datum {
-            let t = Calendar.current.dateComponents([.year, .month], from: datum)
+            let t = Calendar.current.dateComponents([.year, .month, .day], from: datum)
             monat = String(format: "%04d-%02d", t.year ?? 0, t.month ?? 0)
-        } else { monat = "ohne" }
+            tag = (t.month ?? 0) * 100 + (t.day ?? 0)
+        } else { monat = "ohne"; tag = 0 }
     }
+}
+
+/// Reihenfolge beim Durchwischen.
+enum Folge: String, CaseIterable, Identifiable {
+    case neu, alt, gross, zufall
+    var id: String { rawValue }
+    var name: String { switch self { case .neu: "Der Reihe nach"; case .alt: "Älteste zuerst"; case .gross: "Größte zuerst"; case .zufall: "Zufällig" } }
 }
 
 enum Entscheidung: String, Codable { case behalten, weg }
@@ -111,13 +121,17 @@ final class Ablage {
         }
     }
     /// Gewählte Reihenfolge, bewusst in eigener Datei: So bleibt der gespeicherte Stand älterer Fassungen lesbar.
-    var zufall: Bool {
-        get { FileManager.default.fileExists(atPath: zufallDatei.path) }
+    var folge: Folge {
+        get {
+            if let d = try? Data(contentsOf: folgeDatei), let f = Folge(rawValue: String(decoding: d, as: UTF8.self)) { return f }
+            return FileManager.default.fileExists(atPath: zufallDatei.path) ? .zufall : .neu // Bis Fassung 1.2 gab es nur diese zwei.
+        }
         set {
-            if newValue { try? FileManager.default.createDirectory(at: zufallDatei.deletingLastPathComponent(), withIntermediateDirectories: true); try? Data().write(to: zufallDatei) }
-            else { try? FileManager.default.removeItem(at: zufallDatei) }
+            try? FileManager.default.createDirectory(at: folgeDatei.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(newValue.rawValue.utf8).write(to: folgeDatei, options: .atomic)
         }
     }
+    private var folgeDatei: URL { datei.deletingLastPathComponent().appendingPathComponent("folge") }
     private var zufallDatei: URL { datei.deletingLastPathComponent().appendingPathComponent("zufall") }
     // Die Fingerabdrücke lassen sich jederzeit neu berechnen. Ist die Datei kaputt, wird sie ersetzt.
     private var merkDatei: URL { datei.deletingLastPathComponent().appendingPathComponent("analyse.plist") }

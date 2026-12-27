@@ -41,8 +41,16 @@ struct Uebersicht: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Fotos aussortieren").font(.largeTitle.bold())
                 Text("\(anzahl(m.gesamt)) in deiner Mediathek, \(m.offenGesamt) noch nicht durchgesehen." + (m.stand.geloescht > 0 ? " Bisher gelöscht: \(m.stand.geloescht)." : "")).foregroundStyle(.secondary)
+                if m.gesamt > 0 {
+                    let fertig = m.gesamt - m.offenGesamt
+                    VStack(alignment: .leading, spacing: 4) {
+                        ProgressView(value: Double(fertig), total: Double(m.gesamt))
+                        Text("\(fertig * 100 / m.gesamt) % geschafft: \(fertig - m.korb.count) behalten, \(m.korb.count) in der Löschauswahl" + (m.bytes(m.korb) > 0 ? ", dort liegen etwa \(groesse(m.bytes(m.korb)))." : ".")).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    }.frame(maxWidth: 480)
+                }
                 HStack {
                     Button { m.ort = .alle } label: { Label("Alle durchwischen", systemImage: "hand.draw") }.buttonStyle(.borderedProminent)
+                    if m.heuteOffen > 0 { Button { m.ort = .tag } label: { Label("An diesem Tag (\(m.heuteOffen))", systemImage: "calendar") } }
                     if !m.korb.isEmpty { Button { m.ort = .korb } label: { Label("Löschauswahl prüfen (\(m.korb.count))", systemImage: "trash") } }
                 }.controlSize(.large)
                 LazyVGrid(columns: Raster(b, mindestens: 230, abstand: 12).spalten, alignment: .leading, spacing: 12) {

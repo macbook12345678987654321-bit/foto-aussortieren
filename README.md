@@ -33,7 +33,10 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 |---|---|
 | **Alle durchwischen** | Links zum Löschen vormerken, rechts behalten: Pfeiltasten, ziehen oder zwei Finger. Auch nach Monaten |
 | **Vergleichsbilder** | Beim Durchwischen siehst du links die Aufnahme davor und rechts die danach, mit Zeitabstand und ob sie schon behalten oder vorgemerkt ist. Darunter steht, ob es noch ähnliche gibt oder ob es das letzte ist |
-| **Der Reihe nach / Zufällig** | Oben umschaltbar, die Wahl bleibt gespeichert |
+| **Reihenfolge** | Der Reihe nach, Älteste zuerst, Größte zuerst oder Zufällig. Die Wahl bleibt gespeichert |
+| **An diesem Tag** | Aufnahmen vom heutigen Datum aus früheren Jahren |
+| **Jahre und Monate** | Nur einen Zeitraum durchwischen |
+| **Herz** | Taste F oder das Herz oben markiert das Bild als Favorit, auch in der Fotos-App. Favoriten werden nie zum Sammellöschen angeboten |
 | **Duplikate** | Gleiche Bilder in der ganzen Mediathek, auch verkleinerte Kopien. Alles außer dem besten ist vorgemerkt |
 | **Ähnliche** | Fast gleiche Fotos, höchstens 10 Minuten auseinander. Vergleich in drei Stufen: streng, normal, locker |
 | **Screenshots, Videos, Große Dateien** | Einzeln, als Bereich (⇧) oder alle auswählen |
@@ -53,7 +56,7 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 
 GitHub prüft bei jeder Änderung auf einem echten Mac (macOS 26, Intel) mit **erfundenen Bildern**: alle Regeln, 50.000 Aufnahmen, kaputte Dateien, leere Mediathek, jede Seite, Pfeiltasten, ⌘Z, Ziehen, Anklicken, Sammelauswahl, Videos abspielen, Nachfrage und Löschen. Die Motiverkennung läuft zusätzlich über eine kleine Auswahl echter Beispielfotos. Bildschirmfotos: [mac/nachweis](mac/nachweis).
 
-**Nicht getestet:** das Löschen in einer echten Fotos-Mediathek, Videos aus iCloud, Selfies, Panoramen, Serien und Bildschirmaufnahmen aus einer echten Mediathek, Wischen auf dem Trackpad und Macs mit Apple-Chip (die App enthält eine Fassung dafür). Fang deshalb mit zwei unwichtigen Screenshots an.
+**Nicht getestet:** das Löschen in einer echten Fotos-Mediathek, Videos aus iCloud, das Setzen von Favoriten, Selfies, Panoramen, Serien und Bildschirmaufnahmen in einer echten Mediathek, Wischen auf dem Trackpad und Macs mit Apple-Chip (die App enthält eine Fassung dafür). Fang deshalb mit zwei unwichtigen Screenshots an.
 
 ### Grenzen
 

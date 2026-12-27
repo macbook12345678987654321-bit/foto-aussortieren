@@ -146,6 +146,17 @@ final class Helfer: NSObject, NSApplicationDelegate {
             for _ in 0..<schritte { m.zurueck() }
             pruefe(m.korb.isEmpty, "Videos: alles zurückgenommen")
 
+            // Reihenfolgen, Jahr, An diesem Tag, Herz.
+            m.folge = .gross; await zeige(.alle, "19-groesste-zuerst"); pruefe(m.stapel.first?.video == true, "Größte zuerst")
+            m.folge = .alt; await zeige(.alle, "19b-aelteste"); pruefe(m.stapel.map(\.id) == reihe.reversed(), "Älteste zuerst"); m.folge = .neu
+            if let j = m.jahre.first { await zeige(.jahr(j.id), "20-jahr"); pruefe(m.stapel.count == j.offen && j.offen > 0, "Jahr durchwischen") }
+            m.ort = .alle; let herz = m.stapel.first?.id
+            await taste(3, "f"); try? await Task.sleep(nanoseconds: 300_000_000); knips("21-herz"); pruefe(m.stapel.first?.id == herz && m.stapel.first?.favorit == true, "Taste F setzt das Herz")
+            await taste(3, "f"); try? await Task.sleep(nanoseconds: 300_000_000); pruefe(m.stapel.first?.favorit == false, "Taste F nimmt das Herz weg")
+            m.jetzt = { Date(timeIntervalSince1970: 1_764_000_000 - 90_000 + 365 * 86_400) }
+            await zeige(.tag, "22-an-diesem-tag"); pruefe(m.heuteOffen > 0 && m.stapel.count == m.heuteOffen, "An diesem Tag")
+            await taste(124, rechts); m.zurueck(); pruefe(m.ort == .tag && m.stapel.count == m.heuteOffen, "An diesem Tag: rückgängig")
+
             // Motive: ansehen, sammeln, durchwischen.
             pruefe(Motiv.allCases.allSatisfy { (m.listen[.motiv($0)]?.count ?? 0) == 5 * ProbeFotos.anzahl($0) }, "Alle Motivgruppen richtig gefüllt")
             UserDefaults.standard.set(false, forKey: "motivWischen")
@@ -182,7 +193,7 @@ final class Helfer: NSObject, NSApplicationDelegate {
             // Härtetest: jede Seite durch viele Fenstergrößen ziehen.
             if let w = NSApp.windows.first(where: { $0.isVisible }) {
                 let alt = w.frame
-                for o in [Ort.uebersicht, .duplikate, .aehnlich, .screenshots, .videos, .motiv(.landschaft), .alle, .korb] {
+                for o in [Ort.uebersicht, .duplikate, .aehnlich, .screenshots, .videos, .motiv(.landschaft), .tag, .alle, .korb] {
                     m.ort = o
                     for i in 0..<45 { w.setFrame(NSRect(x: 10, y: 10, width: 820 + Double(i * 13), height: 600 + Double(i * 37 % 300)), display: true); try? await Task.sleep(nanoseconds: 25_000_000) }
                     pruefe(true, "Fenstergrößen auf Seite \(o)")

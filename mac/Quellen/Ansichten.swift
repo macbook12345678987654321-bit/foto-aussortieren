@@ -12,7 +12,7 @@ struct Hauptfenster: View {
                     switch m.ort ?? .uebersicht {
                     case .uebersicht: Uebersicht()
                     case .korb: Loeschauswahl()
-                    case .alle, .monat: Sortieren()
+                    case .alle, .tag, .jahr, .monat: Sortieren()
                     case .duplikate, .aehnlich: Gruppen(ort: m.ort ?? .duplikate).id(m.ort)
                     case .motiv(let x): MotivSeite(motiv: x).id(m.ort)
                     default: Kategorie(ort: m.ort ?? .screenshots).id(m.ort)
@@ -78,12 +78,18 @@ struct Seitenleiste: View {
         List(selection: $m.ort) {
             Label("Übersicht", systemImage: "square.grid.2x2").tag(Ort.uebersicht)
             Label("Alle durchwischen", systemImage: "hand.draw").badge(m.offenGesamt).tag(Ort.alle)
+            Label("An diesem Tag", systemImage: "calendar").badge(m.heuteOffen).tag(Ort.tag)
             Label("Löschauswahl", systemImage: "trash").badge(m.korb.count).tag(Ort.korb)
             Section("Aufräumen") {
                 ForEach(kategorien) { k in Label(k.name, systemImage: k.bild).badge(m.gruppen[k.ort]?.count ?? m.listen[k.ort]?.count ?? 0).tag(k.ort) }
             }
             Section("Motive") {
                 ForEach(Motiv.allCases, id: \.self) { x in Label(x.name, systemImage: x.bild).badge(m.listen[.motiv(x)]?.count ?? 0).tag(Ort.motiv(x)) }
+            }
+            Section("Jahre") {
+                ForEach(m.jahre) { x in
+                    Label(x.id == "ohne" ? "Ohne Datum" : x.id, systemImage: x.offen == 0 ? "checkmark.circle.fill" : "circle").badge(x.offen).tag(Ort.jahr(x.id))
+                }
             }
             Section("Monate") {
                 ForEach(m.monatsListe) { x in
@@ -228,8 +234,11 @@ struct Sortieren: View {
             if let f = m.stapel.first {
                 HStack {
                     Text(f.datum.map { $0.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE"))) } ?? "Ohne Datum").font(.headline)
+                    if let b = m.merkmale[f.id]?.bytes, b > 0 { Text(groesse(b)).foregroundStyle(.secondary) }
+                    Button { Task { await m.favorisiere() } } label: { Image(systemName: f.favorit ? "heart.fill" : "heart").foregroundStyle(f.favorit ? Color.pink : Color.secondary) }
+                        .buttonStyle(.plain).help(f.favorit ? "Kein Favorit mehr (F)" : "Als Favorit in Fotos markieren (F)").accessibilityLabel("Favorit")
                     Spacer()
-                    Picker("Reihenfolge", selection: $m.zufall) { Text("Der Reihe nach").tag(false); Text("Zufällig").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                    Picker("Reihenfolge", selection: $m.folge) { ForEach(Folge.allCases) { Text($0.name).tag($0) } }.pickerStyle(.menu).labelsHidden().fixedSize()
                     Spacer()
                     Text("noch \(m.stapel.count)").monospacedDigit().foregroundStyle(.secondary)
                 }
@@ -250,7 +259,7 @@ struct Sortieren: View {
                     Button { m.zurueck() } label: { Label("Rückgängig", systemImage: "arrow.uturn.backward") }.disabled(m.stand.verlauf.isEmpty)
                     Button { werfen(.behalten) } label: { Label("Behalten", systemImage: "arrow.right").frame(width: 170) }.tint(.green)
                 }.controlSize(.large).buttonStyle(.bordered)
-                Text("Pfeiltasten ← →, ziehen oder mit zwei Fingern wischen. ⌘Z macht rückgängig.").font(.caption).foregroundStyle(.secondary)
+                Text("Pfeiltasten ← →, ziehen oder mit zwei Fingern wischen. F setzt ein Herz, ⌘Z macht rückgängig.").font(.caption).foregroundStyle(.secondary)
             } else {
                 Image(systemName: "checkmark.circle").font(.system(size: 48)).foregroundStyle(.green)
                 Text("Hier ist alles durchgesehen.").font(.title2.bold())
@@ -262,7 +271,7 @@ struct Sortieren: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .onAppear { eingabe.an(gesperrt: { m.verdeckt }, ziehen: { zug = CGSize(width: $0, height: 0) }, ende: { losgelassen(CGSize(width: $0, height: 0)) }, taste: werfen) }
+        .onAppear { eingabe.an(gesperrt: { m.verdeckt }, ziehen: { zug = CGSize(width: $0, height: 0) }, ende: { losgelassen(CGSize(width: $0, height: 0)) }, herz: { Task { await m.favorisiere() } }, taste: werfen) }
         .onDisappear { eingabe.aus() }
     }
     private func losgelassen(_ z: CGSize) {
@@ -276,7 +285,7 @@ struct Sortieren: View {
 final class Eingabe {
     private var horcher: Any?
     private var x = 0.0, y = 0.0
-    func an(gesperrt: @escaping () -> Bool, ziehen: @escaping (Double) -> Void, ende: @escaping (Double) -> Void, taste: @escaping (Entscheidung) -> Void) {
+    func an(gesperrt: @escaping () -> Bool, ziehen: @escaping (Double) -> Void, ende: @escaping (Double) -> Void, herz: @escaping () -> Void, taste: @escaping (Entscheidung) -> Void) {
         aus()
         horcher = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [self] e in
             guard let w = e.window, w.attachedSheet == nil, w.isKeyWindow, !gesperrt() else { return e }
@@ -284,6 +293,7 @@ final class Eingabe {
                 guard e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, !e.isARepeat else { return e }
                 if e.keyCode == 123 { taste(.weg); return nil }
                 if e.keyCode == 124 { taste(.behalten); return nil }
+                if e.charactersIgnoringModifiers?.lowercased() == "f" { herz(); return nil }
                 return e
             }
             // Nur Trackpad, nur über dem Foto, nicht über der Seitenleiste. Nachlauf zählt nicht.

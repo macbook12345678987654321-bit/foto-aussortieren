@@ -16,6 +16,8 @@ protocol Mediathek: AnyObject {
     func merkmal(_ f: Foto) async -> Merkmal?
     /// Was ist zu sehen? Lädt nichts aus dem Internet. nil, wenn es kein Bild auf dem Mac gibt.
     func motive(_ f: Foto) async -> Motive?
+    /// Setzt oder entfernt das Herz in Fotos.
+    func favorit(_ id: String, _ an: Bool) async throws
     /// Liefert die Kennungen, die danach wirklich nicht mehr da sind. Leer, wenn abgelehnt wurde.
     func loeschen(_ ids: [String]) async throws -> Set<String>
 }
@@ -115,6 +117,10 @@ final class AppleFotos: NSObject, Mediathek, PHPhotoLibraryChangeObserver {
             bilder.requestPlayerItem(forVideo: a, options: o) { i, _ in if einmal.erstes() { c.resume(returning: i) } }
         }
     }
+    func favorit(_ id: String, _ an: Bool) async throws {
+        guard let a = asset(id) else { return }
+        try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest(for: a).isFavorite = an }
+    }
     func loeschen(_ ids: [String]) async throws -> Set<String> {
         let ziel = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
         if ziel.count > 0 {
@@ -198,6 +204,10 @@ final class ProbeFotos: Mediathek {
     }
     func bild(_ id: String, seite: CGFloat) async -> NSImage? { zeichne(id, Int(min(1200, seite))).map { NSImage(cgImage: $0, size: .zero) } }
     func merkmal(_ f: Foto) async -> Merkmal? { zeichne(f.id, 256).flatMap { bildMerkmal($0, bytes: Int64(f.breite) * 900 * (f.video ? 20 : 1), stand: f.geaendert) } }
+    func favorit(_ id: String, _ an: Bool) async throws {
+        if ablehnen { throw CocoaError(.fileWriteNoPermission) }
+        if let i = fotos.firstIndex(where: { $0.id == id }) { fotos[i].favorit = an }
+    }
     func loeschen(_ ids: [String]) async throws -> Set<String> {
         if ablehnen { return [] }
         fotos.removeAll { ids.contains($0.id) }

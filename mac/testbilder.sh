@@ -15,9 +15,13 @@ nimm skimage/data/motorcycle_left.png fahrzeuge_motorrad.png
 nimm skimage/data/page.png dokumente_seite.png
 nimm ultralytics/assets/zidane.jpg gruppe_zwei.jpg
 nimm ultralytics/assets/bus.jpg gruppe+fahrzeuge_bus.jpg
-nimm skimage/data/brick.png kein_mauer.png
-nimm skimage/data/moon.png kein_mond.png
-{ find "/Library/User Pictures" "/System/Library/Desktop Pictures" -maxdepth 3 -type f \( -name '*.heic' -o -name '*.jpg' -o -name '*.tif' -o -name '*.png' \)  2>/dev/null || true; } | sort | while read -r f; do
-  cp "$f" "$z/kein_$(basename "$(dirname "$f")" | tr ' _' '--')-$(basename "$f" | tr ' _' '--')"
-done
+nimm skimage/data/brick.png nichts_mauer.png
+nimm skimage/data/moon.png nichts_mond.png
+# Landschaften und reine Farbflächen aus macOS. Auf anderen Rechnern fehlen sie.
+q="/System/Library/Desktop Pictures/.thumbnails"
+if [ -d "$q" ]; then
+  for n in "Big Sur Mountains" "Big Sur Road" "Big Sur Light" "Catalina Light" "Catalina Sunset" "Catalina Shoreline" "Catalina Evening" "Catalina Silhouette"; do cp "$q/$n.heic" "$z/landschaft_${n// /-}.heic"; done
+  for n in "Chroma Blue" "Grid Green" "Ventura Graphic" "Monterey Graphic"; do cp "$q/$n.heic" "$z/nichts_${n// /-}.heic"; done
+  cp "$q/Black.png" "$z/nichts_schwarz.png"
+fi
 ls "$z" | wc -l

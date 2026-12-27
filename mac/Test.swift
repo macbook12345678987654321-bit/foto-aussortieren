@@ -7,7 +7,7 @@ import Vision
 func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok   \(was)") } else { print("error: FEHLER \(was) (Zeile \(zeile))"); exit(1) } }
 
 @main struct Test {
-    /// Echte Fotos, der Dateiname beginnt mit dem erwarteten Motiv: „tiere_katze.jpg“. Mehrere mit „+“, „kein“ heißt nur: ohne Absturz.
+    /// Echte Fotos, der Dateiname beginnt mit dem erwarteten Motiv: „tiere_katze.jpg“. Mehrere mit „+“, „nichts“ heißt: darf nirgends landen.
     static func motiveTesten(_ ordner: String) throws {
         var falsch = 0, dauer = 0.0
         let dateien = try FileManager.default.contentsOfDirectory(atPath: ordner).sorted()
@@ -15,13 +15,12 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
             guard let q = CGImageSourceCreateWithURL(URL(fileURLWithPath: ordner + "/" + d) as CFURL, nil), let b = CGImageSourceCreateThumbnailAtIndex(q, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 640] as CFDictionary) else { print("     nicht lesbar: \(d)"); falsch += 1; continue }
             let t = Date(), m = erkenne(b) { print("     \(d): \($0)") }; dauer += Date().timeIntervalSince(t)
             let hat = Motiv.allCases.filter { m?.hat($0) == true }.map { "\($0)" }, soll = d.split(separator: "_")[0].split(separator: "+").map(String.init)
-            let ok = m != nil && (soll == ["kein"] || soll.allSatisfy(hat.contains))
+            let ok = m != nil && (soll == ["nichts"] ? hat.isEmpty : soll.allSatisfy(hat.contains))
             print(ok ? "ok   Motiv \(d): \(hat)" : "FEHLER Motiv \(d): \(hat)"); if !ok { falsch += 1 }
         }
         print("     \(dateien.count) Bilder, je \(Int(dauer / Double(max(1, dateien.count)) * 1000)) ms")
         let alle = Set((try? VNClassifyImageRequest().supportedIdentifiers()) ?? [])
         print("     unbekannte Begriffe: \(begriffe.flatMap { $0.1 }.filter { !alle.contains($0) }.sorted())")
-        if CommandLine.arguments.contains("--liste") { print("     LISTE " + alle.sorted().joined(separator: " ")) }
         pruefe(falsch == 0 && !dateien.isEmpty, "Motive auf echten Fotos erkannt")
     }
     @MainActor static func main() async throws {

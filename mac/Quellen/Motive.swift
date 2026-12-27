@@ -44,13 +44,13 @@ struct MotivEintrag: Codable, Equatable {
 
 /// Apples Begriffe für den Bildinhalt, zusammengefasst zu unseren Gruppen.
 let begriffe: [(Motiv, Set<String>)] = [
-    (.gebaeude, ["building", "skyscraper", "house", "cityscape", "castle", "tower", "church", "temple", "mosque", "bridge", "monument", "ruins", "lighthouse", "barn", "pagoda", "arch", "street", "dome", "stadium", "windmill"]),
-    (.landschaft, ["mountain", "beach", "ocean", "landscape", "hill", "canyon", "desert", "waterfall", "lake", "river", "sunset_sunrise", "shore", "forest", "glacier", "island", "cliff", "sand_dune", "volcano", "valley", "waterways"]),
-    (.tiere, ["animal", "mammal", "dog", "cat", "bird", "fish", "insect", "reptile", "horse", "canine", "feline", "butterfly"]),
-    (.essen, ["food", "fruit", "vegetable", "dessert", "drink", "meal", "bread", "coffee", "cake", "beverage"]),
-    (.pflanzen, ["flower", "houseplant", "blossom", "bouquet", "flower_arrangement", "cactus", "mushroom", "shrub"]),
-    (.fahrzeuge, ["car", "automobile", "motorcycle", "bicycle", "truck", "bus", "train", "aircraft", "airplane", "boat", "ship", "watercraft", "vehicle", "van", "helicopter", "sailboat"]),
-    (.dokumente, ["document", "receipt", "printed_page", "handwriting", "map", "newspaper"]),
+    (.gebaeude, ["building", "skyscraper", "cityscape", "castle", "tower", "belltower", "clock_tower", "bridge", "monument", "ruins", "lighthouse", "barn", "arch", "street", "alley", "dome", "stadium", "windmill", "house_single", "apartment", "domicile", "storefront", "pyramid", "obelisk", "fountain", "crosswalk"]),
+    (.landschaft, ["mountain", "hill", "cliff", "canyon", "desert", "volcano", "sand_dune", "island", "beach", "shore", "ocean", "lake", "river", "creek", "waterfall", "waterways", "wetland", "glacier", "iceberg", "forest", "jungle", "sunset_sunrise", "farm", "rice_field", "vineyard", "aurora"]),
+    (.tiere, ["animal"]),
+    (.essen, ["food", "drink", "fruit", "vegetable", "dessert"]),
+    (.pflanzen, ["flower", "blossom", "bouquet", "flower_arrangement", "decorative_plant", "cactus", "mushroom", "ferns", "bonsai", "garden"]),
+    (.fahrzeuge, ["vehicle"]),
+    (.dokumente, ["document", "receipt", "printed_page", "handwriting", "newspaper", "sticky_note", "envelope"]),
 ]
 
 /// Fragt Apples Bilderkennung. nil heißt: hat nicht geklappt, später noch einmal.
@@ -59,11 +59,12 @@ func erkenne(_ bild: CGImage, melde: ((String) -> Void)? = nil) -> Motive? {
         let inhalt = VNClassifyImageRequest(), gesichter = VNDetectFaceRectanglesRequest(), menschen = VNDetectHumanRectanglesRequest()
         do { try VNImageRequestHandler(cgImage: bild, options: [:]).perform([inhalt, gesichter, menschen]) } catch { melde?("Bilderkennung: \(error)"); return nil }
         guard let b = inhalt.results, !b.isEmpty else { return nil }
-        let sicher = b.filter { $0.confidence >= 0.35 && $0.hasMinimumPrecision(0.7, forRecall: 0.01) }
+        let sicher = b.filter { $0.confidence >= 0.4 }
         melde?("Begriffe: " + b.filter { $0.confidence >= 0.1 }.sorted { $0.confidence > $1.confidence }.prefix(12).map { "\($0.identifier) \(String(format: "%.2f", $0.confidence))" }.joined(separator: ", "))
         var m = Motive()
         for (motiv, woerter) in begriffe where sicher.contains(where: { woerter.contains($0.identifier) }) { m.insert(Motive(motiv)) }
-        let n = max(zahl((gesichter.results ?? []).map(\.boundingBox.height), 0.05), zahl((menschen.results ?? []).filter { $0.confidence > 0.6 }.map(\.boundingBox.height), 0.2))
+        melde?("Gesichter: \((gesichter.results ?? []).map { String(format: "%.3f/%.2f", $0.boundingBox.height, $0.confidence) }), Menschen: \((menschen.results ?? []).map { String(format: "%.3f/%.2f", $0.boundingBox.height, $0.confidence) })")
+        let n = max(zahl((gesichter.results ?? []).map(\.boundingBox.height), 0.04), zahl((menschen.results ?? []).filter { $0.confidence > 0.6 }.map(\.boundingBox.height), 0.2))
         melde?("Personen: \(n)")
         if n == 1 { m.insert(Motive(.person)) } else if n > 1 { m.insert(Motive(.gruppe)) }
         return m

@@ -25,7 +25,7 @@ jobs:
       - name: Motive auf echten Fotos
         if: success() || failure()
         timeout-minutes: 6
-        run: mac/testbilder.sh "$RUNNER_TEMP/motive" && mac/bauen.sh test --motive "$RUNNER_TEMP/motive" --liste
+        run: mac/testbilder.sh "$RUNNER_TEMP/motive" && mac/bauen.sh test --motive "$RUNNER_TEMP/motive"
       - name: Oberfläche, jede Seite
         if: success() || failure()
         run: |

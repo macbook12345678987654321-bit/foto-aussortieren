@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 final class Helfer: NSObject, NSApplicationDelegate {
@@ -100,6 +101,50 @@ final class Helfer: NSObject, NSApplicationDelegate {
             pruefe(m.stapel.map(\.id) != reihe && Set(m.stapel.map(\.id)) == Set(reihe), "Zufällige Reihenfolge")
             if let f = m.stapel.first { await taste(124, rechts); pruefe(!m.stapel.contains { $0.id == f.id }, "Zufällig: Behaltenes kommt nicht wieder"); m.zurueck(); pruefe(m.stapel.first?.id == f.id, "Zufällig: rückgängig zeigt es wieder") }
             m.zufall = false; pruefe(m.stapel.dropFirst().map(\.id).count == reihe.count - 1 && m.stapel.map(\.id) == reihe, "Wieder der Reihe nach")
+
+            // Videos abspielen. Der Spieler wird nur über seinen Namen gesucht: Ein direkter Verweis auf AVKit würde hier einen fehlenden Verweis in der App verdecken.
+            @MainActor func spieler() -> AVPlayer? {
+                guard let art = NSClassFromString("AVPlayerView") else { return nil }
+                var offen = NSApp.windows.filter(\.isVisible).compactMap(\.contentView)
+                while let v = offen.popLast() { if v.isKind(of: art) { return v.value(forKey: "player") as? AVPlayer }; offen += v.subviews }
+                return nil
+            }
+            @MainActor func starte(_ x: Double) async -> AVPlayer? {
+                for y in [0.44, 0.47, 0.50, 0.53] {
+                    await klick(x, y)
+                    for _ in 0..<30 { if let p = spieler() { return p }; try? await Task.sleep(nanoseconds: 100_000_000) }
+                }
+                return nil
+            }
+            @MainActor func laeuft(_ p: AVPlayer?) async -> Bool {
+                for _ in 0..<60 { if let p, p.currentTime().seconds > 0.3 { return true }; try? await Task.sleep(nanoseconds: 100_000_000) }
+                print("     Video: Stand \(p?.status.rawValue ?? -1), Zeit \(p?.currentTime().seconds ?? -1), \(String(describing: p?.currentItem?.error))"); return false
+            }
+            m.ort = .videos
+            if let f = m.listen[.videos]?.first {
+                for i in 1...5 {
+                    m.blick = Blick(foto: f, nein: "Schließen", ja: "Ja") {}
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    let p = await starte(0.5); pruefe(await laeuft(p), "Video in der großen Ansicht spielt, Lauf \(i)")
+                    if i == 1 { knips("15-video-gross") }
+                    await taste(53, "\u{1b}"); try? await Task.sleep(nanoseconds: 200_000_000)
+                    pruefe(m.blick == nil && spieler() == nil && p?.rate == 0, "Große Ansicht geschlossen, Video gestoppt")
+                }
+            }
+            m.ort = .alle
+            var schritte = 0
+            while let f = m.stapel.first, !f.video { m.entscheide(.behalten); schritte += 1 }
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            for t in [(UInt16(123), links, "←"), (124, rechts, "→")] {
+                let id = m.stapel.first?.id
+                let p = await starte(0.64); pruefe(await laeuft(p), "Video beim Durchwischen spielt")
+                knips("16-video-wischen")
+                await taste(t.0, t.1); try? await Task.sleep(nanoseconds: 300_000_000)
+                pruefe(m.stapel.first?.id != id && spieler() == nil && p?.rate == 0, "Taste \(t.2) bei laufendem Video entscheidet und stoppt es")
+                m.zurueck(); try? await Task.sleep(nanoseconds: 500_000_000); pruefe(m.stapel.first?.id == id, "Video zurückgeholt")
+            }
+            for _ in 0..<schritte { m.zurueck() }
+            pruefe(m.korb.isEmpty, "Videos: alles zurückgenommen")
 
             await zeige(.screenshots, "04-screenshots")
             let schirm = m.listen[.screenshots]?.count ?? 0

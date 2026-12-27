@@ -146,7 +146,29 @@ final class ProbeFotos: Mediathek {
     }
     func zugriff() async -> Zugriff { .ja }
     func laden() async -> [Foto] { fotos }
-    func film(_ id: String) async -> AVPlayerItem? { nil }
+    /// Ein echter kleiner Film: 8 Sekunden, das Bild wandert.
+    func film(_ id: String) async -> AVPlayerItem? {
+        let datei = FileManager.default.temporaryDirectory.appendingPathComponent("\(id)-\(UUID().uuidString).mov"), w = 640, h = 480
+        guard let bild = zeichne(id, w), let s = try? AVAssetWriter(outputURL: datei, fileType: .mov) else { return nil }
+        let ein = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h])
+        let puffer = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: ein, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB, kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
+        s.add(ein)
+        guard s.startWriting() else { return nil }
+        s.startSession(atSourceTime: .zero)
+        for i in 0..<80 {
+            while !ein.isReadyForMoreMediaData && s.status == .writing { try? await Task.sleep(nanoseconds: 5_000_000) }
+            var b: CVPixelBuffer?
+            guard s.status == .writing, let vorrat = puffer.pixelBufferPool, CVPixelBufferPoolCreatePixelBuffer(nil, vorrat, &b) == kCVReturnSuccess, let b else { return nil }
+            CVPixelBufferLockBaseAddress(b, [])
+            let c = CGContext(data: CVPixelBufferGetBaseAddress(b), width: w, height: h, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(b), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue)
+            for x in [0, w] { c?.draw(bild, in: CGRect(x: x - i * w / 80, y: 0, width: w, height: h)) }
+            CVPixelBufferUnlockBaseAddress(b, [])
+            guard puffer.append(b, withPresentationTime: CMTime(value: Int64(i), timescale: 10)) else { return nil }
+        }
+        ein.markAsFinished()
+        await s.finishWriting()
+        return s.status == .completed ? AVPlayerItem(url: datei) : nil
+    }
     func bild(_ id: String, seite: CGFloat) async -> NSImage? { zeichne(id, Int(min(1200, seite))).map { NSImage(cgImage: $0, size: .zero) } }
     func merkmal(_ f: Foto) async -> Merkmal? { zeichne(f.id, 256).flatMap { bildMerkmal($0, bytes: Int64(f.breite) * 900 * (f.video ? 20 : 1), stand: f.geaendert) } }
     func loeschen(_ ids: [String]) async throws -> Set<String> {

@@ -37,6 +37,7 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 | **Duplikate** | Gleiche Bilder in der ganzen Mediathek, auch verkleinerte Kopien. Alles außer dem besten ist vorgemerkt |
 | **Ähnliche** | Fast gleiche Fotos, höchstens 10 Minuten auseinander. Vergleich in drei Stufen: streng, normal, locker |
 | **Screenshots, Videos, Große Dateien** | Einzeln, als Bereich (⇧) oder alle auswählen |
+| **Motive** | Selfies, eine Person, mehrere Personen, Gebäude und Stadt, Landschaft, Tiere, Essen, Pflanzen, Fahrzeuge, Dokumente, Panoramen, Serien- und Bildschirmaufnahmen. Jede Gruppe lässt sich gesammelt auswählen oder einzeln durchwischen |
 | **Vielleicht unscharf** | Nur ein Hinweis, bitte selbst ansehen |
 | **Löschauswahl** | Hier sammelt sich alles Markierte. Alles prüfen, einzelne retten, dann gesammelt löschen |
 
@@ -50,14 +51,15 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 
 ### Was getestet ist
 
-GitHub prüft bei jeder Änderung auf einem echten Mac (macOS 26, Intel) mit **erfundenen Bildern**: alle Regeln, 50.000 Aufnahmen, kaputte Dateien, leere Mediathek, jede Seite, Pfeiltasten, ⌘Z, Ziehen, Anklicken, Sammelauswahl, Videos abspielen, Nachfrage und Löschen. Bildschirmfotos: [mac/nachweis](mac/nachweis).
+GitHub prüft bei jeder Änderung auf einem echten Mac (macOS 26, Intel) mit **erfundenen Bildern**: alle Regeln, 50.000 Aufnahmen, kaputte Dateien, leere Mediathek, jede Seite, Pfeiltasten, ⌘Z, Ziehen, Anklicken, Sammelauswahl, Videos abspielen, Nachfrage und Löschen. Die Motiverkennung läuft zusätzlich über eine kleine Auswahl echter Beispielfotos. Bildschirmfotos: [mac/nachweis](mac/nachweis).
 
-**Nicht getestet:** das Löschen in einer echten Fotos-Mediathek, Videos aus iCloud, Wischen auf dem Trackpad und Macs mit Apple-Chip (die App enthält eine Fassung dafür). Fang deshalb mit zwei unwichtigen Screenshots an.
+**Nicht getestet:** das Löschen in einer echten Fotos-Mediathek, Videos aus iCloud, Selfies, Panoramen, Serien und Bildschirmaufnahmen aus einer echten Mediathek, Wischen auf dem Trackpad und Macs mit Apple-Chip (die App enthält eine Fassung dafür). Fang deshalb mit zwei unwichtigen Screenshots an.
 
 ### Grenzen
 
 - Fotos, die nur in iCloud liegen und keine Vorschau auf dem Mac haben, werden nicht verglichen. Durchwischen geht trotzdem.
 - Ähnliche Fotos mit stark geändertem Bildausschnitt werden nicht immer erkannt.
+- Motive wie Gebäude oder Tiere schätzt Apples Bilderkennung auf deinem Mac. Einzelne Bilder fehlen oder landen falsch. Nach Namen lässt sich nicht sortieren, die gibt Apple nicht an andere Apps weiter.
 - Dateigrößen sind ungefähr.
 
 ### Selbst bauen und testen

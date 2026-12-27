@@ -41,6 +41,7 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 | **Löschauswahl** | Hier sammelt sich alles Markierte. Alles prüfen, einzelne retten, dann gesammelt löschen |
 
 - Was du behalten hast, ist gespeichert und kommt beim Durchwischen nicht noch einmal, auch nach einem Neustart. Als Vergleichsbild kann es weiter erscheinen. Menü Fotos → „Behaltene wieder zeigen“ fängt neu an.
+- Aktualisieren mit `git pull` behält deinen Fortschritt: Er liegt nicht im Ordner der App, sondern unter `~/Library/Application Support/Fotos aussortieren`.
 - ⌘Z macht jeden Schritt rückgängig, auch das Sammeln vieler Fotos.
 - Als „bestes“ gilt: Favorit, dann höhere Auflösung, dann Schärfe, dann Dateigröße.
 - Favoriten werden nie zum Löschen vorgeschlagen.
@@ -49,9 +50,9 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 
 ### Was getestet ist
 
-GitHub prüft bei jeder Änderung auf einem echten Mac (macOS 26, Intel) mit **erfundenen Bildern**: alle Regeln, 50.000 Aufnahmen, kaputte Dateien, leere Mediathek, jede Seite, Pfeiltasten, ⌘Z, Ziehen, Anklicken, Sammelauswahl, Nachfrage und Löschen. Bildschirmfotos: [mac/nachweis](mac/nachweis).
+GitHub prüft bei jeder Änderung auf einem echten Mac (macOS 26, Intel) mit **erfundenen Bildern**: alle Regeln, 50.000 Aufnahmen, kaputte Dateien, leere Mediathek, jede Seite, Pfeiltasten, ⌘Z, Ziehen, Anklicken, Sammelauswahl, Videos abspielen, Nachfrage und Löschen. Bildschirmfotos: [mac/nachweis](mac/nachweis).
 
-**Nicht getestet:** das Löschen in einer echten Fotos-Mediathek, das Abspielen von Videos, Wischen auf dem Trackpad und Macs mit Apple-Chip (die App enthält eine Fassung dafür). Fang deshalb mit zwei unwichtigen Screenshots an.
+**Nicht getestet:** das Löschen in einer echten Fotos-Mediathek, Videos aus iCloud, Wischen auf dem Trackpad und Macs mit Apple-Chip (die App enthält eine Fassung dafür). Fang deshalb mit zwei unwichtigen Screenshots an.
 
 ### Grenzen
 

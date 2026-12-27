@@ -111,6 +111,18 @@ struct Bild: View {
     }
 }
 
+/// Apples Videofenster direkt eingebunden. SwiftUIs `VideoPlayer` beendet die App beim Öffnen, wenn sie ohne Xcode gebaut ist: Dann fehlt der Verweis auf AVKit.
+struct Filmfenster: NSViewRepresentable {
+    let film: AVPlayer
+    func makeNSView(context: Context) -> AVPlayerView {
+        let v = AVPlayerView()
+        v.controlsStyle = .inline; v.videoGravity = .resizeAspect; v.player = film
+        return v
+    }
+    func updateNSView(_ v: AVPlayerView, context: Context) { if v.player !== film { v.player = film } }
+    static func dismantleNSView(_ v: AVPlayerView, coordinator: ()) { v.player?.pause(); v.player = nil }
+}
+
 struct Karte: View {
     @EnvironmentObject var m: Modell
     let foto: Foto
@@ -120,9 +132,9 @@ struct Karte: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 16).fill(Color(nsColor: .controlBackgroundColor))
-            if let film { VideoPlayer(player: film).padding(8) } else { Bild(id: foto.id, seite: 1800).padding(8) }
+            if let film { Filmfenster(film: film).padding(8) } else { Bild(id: foto.id, seite: 1800).padding(8) }
             if foto.video && film == nil {
-                Button { filmLaedt = true; Task { if let i = await m.mediathek.film(foto.id) { let p = AVPlayer(playerItem: i); film = p; p.play() } else { m.meldung = "Das Video lässt sich nicht laden." }; filmLaedt = false } } label: {
+                Button { filmLaedt = true } label: {
                     Label(filmLaedt ? "Lädt …" : "Video, \(Duration.seconds(foto.dauer).formatted(.time(pattern: .minuteSecond)))", systemImage: "play.fill").padding(6)
                 }.buttonStyle(.borderedProminent).disabled(filmLaedt)
             }
@@ -131,6 +143,14 @@ struct Karte: View {
         .overlay(alignment: .topTrailing) { stempel("Weg", .red, -zug.width) }
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+        // Endet von selbst, wenn die Karte vorher verschwindet: Sonst liefe ein spät geladenes Video unsichtbar weiter.
+        .task(id: filmLaedt) {
+            guard filmLaedt else { return }
+            let i = await m.mediathek.film(foto.id)
+            guard !Task.isCancelled else { return }
+            if let i { let p = AVPlayer(playerItem: i); film = p; p.play() } else { m.meldung = "Das Video lässt sich nicht laden. Liegt es in iCloud, braucht dein Mac Internet." }
+            filmLaedt = false
+        }
         .onDisappear { film?.pause() }
     }
     private func stempel(_ t: String, _ f: Color, _ x: CGFloat) -> some View {

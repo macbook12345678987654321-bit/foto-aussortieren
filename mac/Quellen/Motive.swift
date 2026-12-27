@@ -64,7 +64,7 @@ func erkenne(_ bild: CGImage, melde: ((String) -> Void)? = nil) -> Motive? {
         var m = Motive()
         for (motiv, woerter) in begriffe where sicher.contains(where: { woerter.contains($0.identifier) }) { m.insert(Motive(motiv)) }
         melde?("Gesichter: \((gesichter.results ?? []).map { String(format: "%.3f/%.2f", $0.boundingBox.height, $0.confidence) }), Menschen: \((menschen.results ?? []).map { String(format: "%.3f/%.2f", $0.boundingBox.height, $0.confidence) })")
-        let n = max(zahl((gesichter.results ?? []).map(\.boundingBox.height), 0.04), zahl((menschen.results ?? []).filter { $0.confidence > 0.6 }.map(\.boundingBox.height), 0.2))
+        let n = max(zahl((gesichter.results ?? []).map(\.boundingBox.height), 0.04), zahl((menschen.results ?? []).filter { $0.confidence > 0.6 }.map(\.boundingBox.height), 0.15))
         melde?("Personen: \(n)")
         if n == 1 { m.insert(Motive(.person)) } else if n > 1 { m.insert(Motive(.gruppe)) }
         return m
@@ -73,5 +73,5 @@ func erkenne(_ bild: CGImage, melde: ((String) -> Void)? = nil) -> Motive? {
 /// Passanten im Hintergrund zählen nicht: Wer viel kleiner ist als die größte Person, fällt weg.
 private func zahl(_ hoehen: [CGFloat], _ mindestens: CGFloat) -> Int {
     guard let g = hoehen.max(), g >= mindestens else { return 0 }
-    return hoehen.filter { $0 >= max(mindestens, g * 0.4) }.count
+    return hoehen.filter { $0 >= g * 0.4 }.count
 }

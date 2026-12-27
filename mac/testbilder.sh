@@ -22,6 +22,5 @@ q="/System/Library/Desktop Pictures/.thumbnails"
 if [ -d "$q" ]; then
   for n in "Big Sur Mountains" "Big Sur Road" "Big Sur Light" "Catalina Light" "Catalina Sunset" "Catalina Shoreline" "Catalina Evening" "Catalina Silhouette"; do cp "$q/$n.heic" "$z/landschaft_${n// /-}.heic"; done
   for n in "Chroma Blue" "Grid Green" "Ventura Graphic" "Monterey Graphic"; do cp "$q/$n.heic" "$z/nichts_${n// /-}.heic"; done
-  cp "$q/Black.png" "$z/nichts_schwarz.png"
 fi
 ls "$z" | wc -l

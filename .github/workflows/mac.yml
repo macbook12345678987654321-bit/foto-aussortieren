@@ -6,6 +6,13 @@ on:
 permissions:
   contents: write # legt Bildschirmfotos und die geprüfte App in den Arbeits-Branch
 jobs:
+  motive:
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Motive auf echten Fotos
+        run: mac/testbilder.sh "$RUNNER_TEMP/motive" && mac/bauen.sh test --motive "$RUNNER_TEMP/motive"
   bauen:
     strategy:
       fail-fast: false
@@ -22,10 +29,6 @@ jobs:
       - name: Bauen
         if: success() || failure()
         run: mac/bauen.sh && codesign --verify --strict "mac/bau/Fotos aussortieren.app" && lipo -info "mac/bau/Fotos aussortieren.app/Contents/MacOS/FotosAussortieren"
-      - name: Motive auf echten Fotos
-        if: success() || failure()
-        timeout-minutes: 6
-        run: mac/testbilder.sh "$RUNNER_TEMP/motive" && mac/bauen.sh test --motive "$RUNNER_TEMP/motive"
       - name: Oberfläche, jede Seite
         if: success() || failure()
         run: |

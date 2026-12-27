@@ -212,6 +212,9 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
 
     // MARK: Ansichten rechnen
     private func rechnen() {
+        // Einmal holen: Jeder Zugriff auf eine @Published-Eigenschaft kostet, und die Schleife läuft über die ganze Mediathek.
+        let eintraege = stand.eintraege, zufall = self.zufall, fotos = self.fotos, motivStelle = self.motivStelle, merkmale = self.merkmale
+        var letzterMonat = "", letzteStelle = -1
         var ms: [Monat] = [], wo: [String: Int] = [:], k: [Foto] = [], s: [Foto] = []
         var l: [Ort: [Foto]] = [.screenshots: [], .videos: [], .gross: [], .unscharf: []]
         var monat: String?, nurMotiv = 0
@@ -220,8 +223,9 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
         if case .monat(let m) = ort { monat = m }
         var passt = [Bool](repeating: false, count: zufall ? fotos.count : 0)
         for (stelle, f) in fotos.enumerated() {
-            let e = stand.eintraege[f.id], i = wo[f.monat] ?? ms.count
+            let e = eintraege[f.id], i = letzteStelle >= 0 && f.monat == letzterMonat ? letzteStelle : wo[f.monat] ?? ms.count
             if i == ms.count { ms.append(Monat(id: f.monat)); wo[f.monat] = i }
+            letzterMonat = f.monat; letzteStelle = i
             ms[i].alle += 1
             if e == .weg { k.append(f) }
             guard e == nil else { continue }
@@ -244,9 +248,9 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
         if let i = s.firstIndex(where: { $0.id == vorn }) { s.insert(s.remove(at: i), at: 0) }
         monatsListe = ms; korb = k; stapel = s; listen = l
         gruppen = rohGruppen.mapValues { $0.compactMap { ids in
-            let g = ids.compactMap { nachId[$0] }.filter { stand.eintraege[$0.id] != .weg }
+            let g = ids.compactMap { nachId[$0] }.filter { eintraege[$0.id] != .weg }
             // Fertig ist eine Gruppe, wenn nur noch eins übrig oder alles bewusst behalten ist.
-            return g.count > 1 && g.contains { stand.eintraege[$0.id] == nil } ? g : nil
+            return g.count > 1 && g.contains { eintraege[$0.id] == nil } ? g : nil
         } }
     }
 

@@ -1,11 +1,31 @@
 // Prüft Regeln und Ablauf mit erfundenen Fotos. Aufruf: mac/bauen.sh test
 import CoreGraphics
 import Foundation
+import ImageIO
+import Vision
 
 func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok   \(was)") } else { print("error: FEHLER \(was) (Zeile \(zeile))"); exit(1) } }
 
 @main struct Test {
+    /// Echte Fotos, der Dateiname beginnt mit dem erwarteten Motiv: „tiere_katze.jpg“. Mehrere mit „+“, „kein“ heißt nur: ohne Absturz.
+    static func motiveTesten(_ ordner: String) throws {
+        var falsch = 0, dauer = 0.0
+        let dateien = try FileManager.default.contentsOfDirectory(atPath: ordner).sorted()
+        for d in dateien {
+            guard let q = CGImageSourceCreateWithURL(URL(fileURLWithPath: ordner + "/" + d) as CFURL, nil), let b = CGImageSourceCreateThumbnailAtIndex(q, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 640] as CFDictionary) else { print("     nicht lesbar: \(d)"); falsch += 1; continue }
+            let t = Date(), m = erkenne(b) { print("     \(d): \($0)") }; dauer += Date().timeIntervalSince(t)
+            let hat = Motiv.allCases.filter { m?.hat($0) == true }.map { "\($0)" }, soll = d.split(separator: "_")[0].split(separator: "+").map(String.init)
+            let ok = m != nil && (soll == ["kein"] || soll.allSatisfy(hat.contains))
+            print(ok ? "ok   Motiv \(d): \(hat)" : "FEHLER Motiv \(d): \(hat)"); if !ok { falsch += 1 }
+        }
+        print("     \(dateien.count) Bilder, je \(Int(dauer / Double(max(1, dateien.count)) * 1000)) ms")
+        let alle = Set((try? VNClassifyImageRequest().supportedIdentifiers()) ?? [])
+        print("     unbekannte Begriffe: \(begriffe.flatMap { $0.1 }.filter { !alle.contains($0) }.sorted())")
+        if CommandLine.arguments.contains("--liste") { print("     LISTE " + alle.sorted().joined(separator: " ")) }
+        pruefe(falsch == 0 && !dateien.isEmpty, "Motive auf echten Fotos erkannt")
+    }
     @MainActor static func main() async throws {
+        if let i = CommandLine.arguments.firstIndex(of: "--motive") { return try motiveTesten(CommandLine.arguments[i + 1]) }
         pruefe(richtung(120, 10) == .behalten && richtung(-120, 10) == .weg && richtung(50, 0) == nil && richtung(120, 200) == nil, "Wischrichtung")
         let ordner = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), datei = ordner.appendingPathComponent("stand.json")
         let p = ProbeFotos(runden: 8), n = p.fotos.count, m = Modell(p, Ablage(datei))
@@ -18,6 +38,12 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         pruefe(d.allSatisfy { g in m.vorschlag(g).count == 1 && !g.contains { $0.favorit && m.vorschlag(g).contains($0.id) } }, "Bestes bleibt, Favorit nie vorgeschlagen")
         pruefe(d.filter { !$0.contains { $0.favorit } }.allSatisfy { g in g.first { $0.id == m.bestesFoto(g) }?.breite == 4000 }, "Höhere Auflösung bleibt")
         pruefe(m.listen[.screenshots]?.count == 16 && m.listen[.videos]?.count == 8 && m.listen[.unscharf]?.count == 8 && m.listen[.gross]?.count == 8, "Kategorien \(m.listen.mapValues(\.count))")
+        pruefe(Motiv.allCases.allSatisfy { m.listen[.motiv($0)]?.count == 8 * ProbeFotos.anzahl($0) }, "Motive verteilt")
+        m.ort = .motiv(.tiere); let tier = m.stapel[0].id
+        pruefe(m.stapel.count == 8 && m.stapel.allSatisfy { m.motiveVon($0) == [.tiere] }, "Motiv durchwischen")
+        m.entscheide(.behalten); pruefe(m.stapel.count == 7 && m.listen[.motiv(.tiere)]?.count == 7, "Motiv: Entschiedenes fehlt")
+        m.ort = .motiv(.essen); m.zurueck(); pruefe(m.ort == .alle && m.stapel.first?.id == tier, "Motiv: rückgängig aus anderer Gruppe")
+        m.ort = .uebersicht; m.markiere([tier], .weg); m.zurueck(); m.markiere([p.fotos[0].id], .weg); m.zurueck()
 
         let erstes = m.stapel[0].id
         m.entscheide(.weg); m.entscheide(.weg); m.entscheide(.behalten)
@@ -57,7 +83,7 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         m.beenden()
 
         let m2 = Modell(p, Ablage(datei)); await m2.starten(); await m2.warteAufAnalyse()
-        pruefe(m2.korb == m.korb && m2.merkmale == m.merkmale, "Neustart behält alles")
+        pruefe(m2.korb == m.korb && m2.merkmale == m.merkmale && m2.motive == m.motive && !m.motive.isEmpty, "Neustart behält alles")
         p.ablehnen = true; await m2.loeschen()
         pruefe(m2.korb.count == 15 && p.fotos.count == n, "Ablehnen ändert nichts")
         p.ablehnen = false
@@ -73,7 +99,7 @@ func pruefe(_ ok: Bool, _ was: String, zeile: Int = #line) { if ok { print("ok  
         p.fotos.removeAll(); await m2.neuLaden(); await m2.warteAufAnalyse(); m2.entscheide(.weg); m2.zurueck(); await m2.loeschen()
         pruefe(m2.gesamt == 0 && m2.stapel.isEmpty, "Leere Mediathek")
         m2.beenden()
-        try Data("kaputt".utf8).write(to: datei); try Data("kaputt".utf8).write(to: ordner.appendingPathComponent("analyse.plist"))
+        try Data("kaputt".utf8).write(to: datei); try Data("kaputt".utf8).write(to: ordner.appendingPathComponent("analyse.plist")); try Data("kaputt".utf8).write(to: ordner.appendingPathComponent("motive.plist"))
         let m3 = Modell(p, Ablage(datei)); await m3.starten()
         let inhalt = try FileManager.default.contentsOfDirectory(atPath: ordner.path)
         pruefe(m3.meldung != nil && inhalt.contains { $0.contains("kaputt") }, "Kaputte Dateien stören nicht")

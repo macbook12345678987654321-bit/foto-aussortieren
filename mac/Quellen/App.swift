@@ -146,6 +146,20 @@ final class Helfer: NSObject, NSApplicationDelegate {
             for _ in 0..<schritte { m.zurueck() }
             pruefe(m.korb.isEmpty, "Videos: alles zurückgenommen")
 
+            // Motive: ansehen, sammeln, durchwischen.
+            pruefe(Motiv.allCases.allSatisfy { (m.listen[.motiv($0)]?.count ?? 0) == 5 * ProbeFotos.anzahl($0) }, "Alle Motivgruppen richtig gefüllt")
+            UserDefaults.standard.set(false, forKey: "motivWischen")
+            await zeige(.motiv(.essen), "17-motiv-essen")
+            await klick(0.40, 0.45); await klick(0.90, 0.955); pruefe(m.korb.count == 1 && m.listen[.motiv(.essen)]?.count == 4, "Motiv: Bild anklicken und in die Löschauswahl legen"); m.zurueck()
+            UserDefaults.standard.set(true, forKey: "motivWischen")
+            await zeige(.motiv(.gebaeude), "18-motiv-wischen")
+            pruefe(m.stapel.count == 10 && m.stapel.allSatisfy { m.motiveVon($0).contains(.gebaeude) }, "Motiv: nur passende Bilder im Stapel")
+            await taste(123, links); await taste(124, rechts)
+            pruefe(m.korb.count == 1 && m.stapel.count == 8, "Motiv: Pfeiltasten entscheiden"); m.zurueck(); m.zurueck()
+            pruefe(m.stapel.count == 10 && m.korb.isEmpty && m.ort == .motiv(.gebaeude), "Motiv: rückgängig")
+            for x in Motiv.allCases { for w in [true, false] { UserDefaults.standard.set(w, forKey: "motivWischen"); m.ort = .motiv(x); try? await Task.sleep(nanoseconds: 80_000_000) } }
+            pruefe(NSApp.windows.contains { $0.isVisible }, "Alle Motivseiten in beiden Ansichten")
+
             await zeige(.screenshots, "04-screenshots")
             let schirm = m.listen[.screenshots]?.count ?? 0
             await klick(0.312, 0.53); knips("10a-lupe"); pruefe(m.blick != nil, "Lupe öffnet große Ansicht")
@@ -168,7 +182,7 @@ final class Helfer: NSObject, NSApplicationDelegate {
             // Härtetest: jede Seite durch viele Fenstergrößen ziehen.
             if let w = NSApp.windows.first(where: { $0.isVisible }) {
                 let alt = w.frame
-                for o in [Ort.uebersicht, .duplikate, .aehnlich, .screenshots, .videos, .alle, .korb] {
+                for o in [Ort.uebersicht, .duplikate, .aehnlich, .screenshots, .videos, .motiv(.landschaft), .alle, .korb] {
                     m.ort = o
                     for i in 0..<45 { w.setFrame(NSRect(x: 10, y: 10, width: 820 + Double(i * 13), height: 600 + Double(i * 37 % 300)), display: true); try? await Task.sleep(nanoseconds: 25_000_000) }
                     pruefe(true, "Fenstergrößen auf Seite \(o)")

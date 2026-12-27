@@ -9,7 +9,10 @@ let kategorien = [
     KategorieInfo(ort: .gross, name: "Große Dateien", bild: "externaldrive", text: "Fotos und Videos ab 20 MB, größte zuerst."),
     KategorieInfo(ort: .unscharf, name: "Vielleicht unscharf", bild: "camera.metering.unknown", text: "Nur ein Hinweis: Auch Himmel oder weicher Hintergrund kann hier landen."),
 ]
-func info(_ o: Ort) -> KategorieInfo { kategorien.first { $0.ort == o } ?? kategorien[0] }
+func info(_ o: Ort) -> KategorieInfo {
+    if case .motiv(let x) = o { return KategorieInfo(ort: o, name: x.name, bild: x.bild, text: x.text) }
+    return kategorien.first { $0.ort == o } ?? kategorien[0]
+}
 
 /// Rollbereich mit fester Inhaltsbreite. Der Rollbalken darf die Breite nie ändern: Sonst kann SwiftUI endlos
 /// zwischen „Balken da“ und „Balken weg“ hin und her rechnen, und die App friert ein.
@@ -45,6 +48,16 @@ struct Uebersicht: View {
                 LazyVGrid(columns: Raster(b, mindestens: 230, abstand: 12).spalten, alignment: .leading, spacing: 12) {
                     ForEach(kategorien) { k in Button { m.ort = k.ort } label: { karte(k) }.buttonStyle(.plain) }
                 }
+                Text("Motive").font(.title2.bold())
+                LazyVGrid(columns: Raster(b, mindestens: 180, abstand: 10).spalten, alignment: .leading, spacing: 10) {
+                    ForEach(Motiv.allCases, id: \.self) { x in
+                        Button { m.ort = .motiv(x) } label: {
+                            HStack { Label(x.name, systemImage: x.bild); Spacer(minLength: 4); Text("\(m.listen[.motiv(x)]?.count ?? 0)").monospacedDigit().foregroundStyle(.secondary) }
+                                .lineLimit(1).padding(12).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+                if let f = m.motivFortschritt { Text("Motive werden erkannt: \(f.fertig) von \(f.von)").font(.caption).monospacedDigit().foregroundStyle(.secondary) }
                 if m.nichtLesbar > 0 { Text("\(anzahl(m.nichtLesbar)) konnten nicht untersucht werden, meist weil sie nur in iCloud liegen. Durchwischen geht trotzdem.").font(.caption).foregroundStyle(.secondary) }
                 Text("Alles bleibt auf diesem Mac. Gelöscht wird nur über die Löschauswahl und nach deiner Bestätigung.").font(.caption).foregroundStyle(.secondary)
             }
@@ -104,10 +117,29 @@ struct Wahlkachel: View {
 
 struct Leer: View {
     @EnvironmentObject var m: Modell
+    var motiv = false
     var body: some View {
         VStack(spacing: 10) {
-            if m.fortschritt != nil { ProgressView(); Text("Deine Fotos werden noch untersucht.").font(.title3) } else { Image(systemName: "checkmark.circle").font(.system(size: 44)).foregroundStyle(.green); Text("Hier gibt es nichts aufzuräumen.").font(.title3) }
+            if m.fortschritt != nil || motiv && m.motivFortschritt != nil { ProgressView(); Text("Deine Fotos werden noch untersucht.").font(.title3) } else { Image(systemName: "checkmark.circle").font(.system(size: 44)).foregroundStyle(.green); Text(motiv ? "Hier ist nichts offen." : "Hier gibt es nichts aufzuräumen.").font(.title3) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Ein Motiv: viele auf einmal auswählen oder einzeln durchwischen.
+struct MotivSeite: View {
+    @EnvironmentObject var m: Modell
+    let motiv: Motiv
+    @AppStorage("motivWischen") private var wischen = false
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("\(motiv.name)", systemImage: motiv.bild).font(.headline)
+                Spacer()
+                Picker("Ansicht", selection: $wischen) { Text("Auswählen").tag(false); Text("Durchwischen").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            }.padding(.horizontal, 18).padding(.vertical, 10)
+            Divider()
+            if wischen { Sortieren() } else { Kategorie(ort: .motiv(motiv)) }
+        }
     }
 }
 
@@ -118,7 +150,7 @@ struct Kategorie: View {
     @State private var letzte: String?
     var body: some View {
         let l = m.listen[ort] ?? [], aktiv = l.filter { wahl.contains($0.id) }
-        if l.isEmpty { Leer() } else {
+        if l.isEmpty { Leer(motiv: istMotiv) } else {
             Rollfeld { b in
                 let r = Raster(b, mindestens: 150)
                 VStack(alignment: .leading, spacing: 10) {
@@ -140,6 +172,7 @@ struct Kategorie: View {
             }
         }
     }
+    private var istMotiv: Bool { if case .motiv = ort { return true }; return false }
     private func klick(_ id: String, _ l: [Foto]) {
         let neu = !wahl.contains(id)
         if NSEvent.modifierFlags.contains(.shift), let a = l.firstIndex(where: { $0.id == letzte }), let b = l.firstIndex(where: { $0.id == id }) {

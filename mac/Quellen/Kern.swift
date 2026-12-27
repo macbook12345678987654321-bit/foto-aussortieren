@@ -11,11 +11,13 @@ struct Foto: Identifiable, Equatable {
     var breite = 0
     var hoehe = 0
     var geaendert = 0.0
+    /// Was schon die Mediathek weiß: Selfie, Panorama, Serie, Bildschirmaufnahme.
+    var arten = Motive()
     let monat: String
 
-    init(id: String, datum: Date?, video: Bool = false, dauer: TimeInterval = 0, screenshot: Bool = false, favorit: Bool = false, breite: Int = 0, hoehe: Int = 0, geaendert: Double = 0) {
+    init(id: String, datum: Date?, video: Bool = false, dauer: TimeInterval = 0, screenshot: Bool = false, favorit: Bool = false, breite: Int = 0, hoehe: Int = 0, geaendert: Double = 0, arten: Motive = Motive()) {
         self.id = id; self.datum = datum; self.video = video; self.dauer = dauer; self.screenshot = screenshot; self.favorit = favorit
-        self.breite = breite; self.hoehe = hoehe; self.geaendert = geaendert
+        self.breite = breite; self.hoehe = hoehe; self.geaendert = geaendert; self.arten = arten
         if let datum {
             let t = Calendar.current.dateComponents([.year, .month], from: datum)
             monat = String(format: "%04d-%02d", t.year ?? 0, t.month ?? 0)
@@ -128,6 +130,19 @@ final class Ablage {
             let k = PropertyListEncoder(); k.outputFormat = .binary
             try? FileManager.default.createDirectory(at: merkDatei.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? k.encode(m).write(to: merkDatei, options: .atomic)
+        }
+    }
+    // Motive liegen in eigener Datei, damit die Fingerabdrücke nicht neu berechnet werden müssen.
+    private var motivDatei: URL { datei.deletingLastPathComponent().appendingPathComponent("motive.plist") }
+    func motiveLaden() async -> [String: MotivEintrag] {
+        let d = motivDatei
+        return await Task.detached { (try? Data(contentsOf: d)).flatMap { try? PropertyListDecoder().decode([String: MotivEintrag].self, from: $0) } ?? [:] }.value
+    }
+    func motiveSpeichern(_ m: [String: MotivEintrag]) {
+        reihe.async { [motivDatei] in
+            let k = PropertyListEncoder(); k.outputFormat = .binary
+            try? FileManager.default.createDirectory(at: motivDatei.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? k.encode(m).write(to: motivDatei, options: .atomic)
         }
     }
     func fertig() { reihe.sync {} }

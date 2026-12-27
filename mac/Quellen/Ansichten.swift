@@ -14,6 +14,7 @@ struct Hauptfenster: View {
                     case .korb: Loeschauswahl()
                     case .alle, .monat: Sortieren()
                     case .duplikate, .aehnlich: Gruppen(ort: m.ort ?? .duplikate).id(m.ort)
+                    case .motiv(let x): MotivSeite(motiv: x).id(m.ort)
                     default: Kategorie(ort: m.ort ?? .screenshots).id(m.ort)
                     }
                 }
@@ -81,6 +82,9 @@ struct Seitenleiste: View {
             Section("Aufräumen") {
                 ForEach(kategorien) { k in Label(k.name, systemImage: k.bild).badge(m.gruppen[k.ort]?.count ?? m.listen[k.ort]?.count ?? 0).tag(k.ort) }
             }
+            Section("Motive") {
+                ForEach(Motiv.allCases, id: \.self) { x in Label(x.name, systemImage: x.bild).badge(m.listen[.motiv(x)]?.count ?? 0).tag(Ort.motiv(x)) }
+            }
             Section("Monate") {
                 ForEach(m.monatsListe) { x in
                     Label(x.name, systemImage: x.offen == 0 ? "checkmark.circle.fill" : "circle").badge(x.offen).tag(Ort.monat(x.id))
@@ -89,6 +93,7 @@ struct Seitenleiste: View {
         }
         .safeAreaInset(edge: .bottom) {
             if let f = m.fortschritt { VStack(alignment: .leading, spacing: 4) { Text("Fotos werden untersucht: \(f.fertig) von \(f.von)").font(.caption); ProgressView(value: Double(f.fertig), total: Double(max(1, f.von))) }.padding(10).background(.bar) }
+            else if let f = m.motivFortschritt { VStack(alignment: .leading, spacing: 4) { Text("Motive werden erkannt: \(f.fertig) von \(f.von)").font(.caption); ProgressView(value: Double(f.fertig), total: Double(max(1, f.von))) }.padding(10).background(.bar) }
             else if m.zugriff == .teilweise { Text("Die App sieht nur einen Teil deiner Fotos.").font(.caption).foregroundStyle(.secondary).padding(10) }
         }
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-enum Ort: Hashable { case uebersicht, alle, monat(String), duplikate, aehnlich, screenshots, videos, gross, unscharf, korb }
+enum Ort: Hashable { case uebersicht, alle, monat(String), duplikate, aehnlich, screenshots, videos, gross, unscharf, motiv(Motiv), korb }
 
 /// Nachfrage und große Ansicht. Beides liegt im Hauptfenster: Apples eigene Dialogfenster ließen die App beim Öffnen manchmal einfrieren.
 struct Frage { let titel: String, text: String, knopf: String, tun: @MainActor () -> Void }
@@ -18,6 +18,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     @Published private(set) var listen: [Ort: [Foto]] = [:]
     @Published private(set) var gruppen: [Ort: [[Foto]]] = [:]
     @Published private(set) var fortschritt: (fertig: Int, von: Int)?
+    @Published private(set) var motivFortschritt: (fertig: Int, von: Int)?
     @Published private(set) var nichtLesbar = 0
     @Published private(set) var gesamt = 0
     @Published var ort: Ort? = .uebersicht { didSet { if ort != oldValue { rechnen() } } }
@@ -38,6 +39,11 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     private var los: [String: UInt32] = [:]
     private var nachId: [String: Foto] = [:]
     private(set) var merkmale: [String: Merkmal] = [:]
+    private(set) var motive: [String: MotivEintrag] = [:]
+    private var motivFehlt: [String: Double] = [:]
+    /// Passend zu `fotos`, damit das Wischen auch bei großen Mediatheken schnell bleibt.
+    private var motivStelle: [Int] = []
+    private var motivLauf: Task<Void, Never>?
     private var uebersprungen: [String: Double] = [:]
     private var rohGruppen: [Ort: [[String]]] = [:] { didSet {
         verwandt = [:]
@@ -67,6 +73,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     private func ordnen() {
         platz = Dictionary(fotos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         for f in fotos where los[f.id] == nil { los[f.id] = .random(in: 0 ... .max) }
+        motivStelle = fotos.map(motivBits)
         gemischt = fotos.enumerated().map { (los[$1.id] ?? 0, $0) }.sorted { $0 < $1 }.map(\.1)
     }
     /// Die Aufnahmen direkt davor und danach in der ganzen Mediathek, auch schon entschiedene.
@@ -90,6 +97,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
         zugriff = await mediathek.zugriff()
         if zugriff == .ja || zugriff == .teilweise {
             merkmale = await ablage.merkmaleLaden()
+            motive = await ablage.motiveLaden()
             await neuLaden()
         }
         laedt = false
@@ -113,7 +121,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
             while let self, let offen = self.nochOffen(), !Task.isCancelled { await self.durchgang(offen) }
             guard let self else { return }
             self.fortschritt = nil; self.analyse = nil
-            self.gruppieren()
+            self.gruppieren(); self.motiveSuchen()
         }
     }
     private func nochOffen() -> [Foto]? {
@@ -153,13 +161,62 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
             self.rechnen()
         }
     }
-    func warteAufAnalyse() async { while analyse != nil { await analyse?.value }; await gruppierung?.value }
+
+    // MARK: Motive
+    private func motivBits(_ f: Foto) -> Int { f.arten.union(motive[f.id]?.motive ?? Motive()).rawValue }
+    func motiveVon(_ f: Foto) -> [Motiv] { let b = Motive(rawValue: motivBits(f)); return Motiv.allCases.filter(b.hat) }
+    /// Bildschirmfotos haben ihre eigene Gruppe, sonst wären „Dokumente“ voll davon.
+    private func motivOffen() -> [Foto]? {
+        let l = fotos.filter { f in
+            if f.screenshot || motivFehlt[f.id] == f.geaendert { return false }
+            guard let e = motive[f.id] else { return true }
+            return e.stand != f.geaendert || e.fassung != MotivEintrag.aktuell
+        }
+        return l.isEmpty ? nil : l
+    }
+    /// Läuft erst nach dem Vergleichen, damit Duplikate nicht darauf warten.
+    private func motiveSuchen() {
+        guard motivLauf == nil else { return }
+        motivLauf = Task { [weak self] in
+            while let self, let offen = self.motivOffen(), !Task.isCancelled { await self.motivDurchgang(offen) }
+            self?.motivFortschritt = nil; self?.motivLauf = nil
+        }
+    }
+    private func motivDurchgang(_ liste: [Foto]) async {
+        motivFortschritt = (0, liste.count)
+        let mediathek = self.mediathek, schritt = max(100, liste.count / 40)
+        await withTaskGroup(of: (Foto, Motive?).self) { g in
+            var naechste = liste.makeIterator(), fertig = 0
+            for _ in 0..<3 { if let f = naechste.next() { g.addTask { (f, await mediathek.motive(f)) } } }
+            for await (f, m) in g {
+                if let m { motive[f.id] = MotivEintrag(motive: m, stand: f.geaendert); motivFehlt[f.id] = nil } else { motivFehlt[f.id] = f.geaendert }
+                fertig += 1
+                if fertig % 20 == 0 { motivFortschritt = (fertig, liste.count) }
+                if fertig % schritt == 0 { motiveZeigen() }
+                if fertig % 2000 == 0 { motiveSichern() }
+                if Task.isCancelled { continue }
+                if let n = naechste.next() { g.addTask { (n, await mediathek.motive(n)) } }
+            }
+        }
+        motiveZeigen(); motiveSichern()
+    }
+    /// Neue Treffer einsortieren, ohne das Bild auszutauschen, das gerade vorn liegt.
+    private func motiveZeigen() {
+        motivStelle = fotos.map(motivBits)
+        let alt = vorn
+        if case .motiv = ort { vorn = stapel.first?.id }
+        rechnen(); vorn = alt
+    }
+    private func motiveSichern() { ablage.motiveSpeichern(motive.filter { nachId[$0.key] != nil }) }
+    func warteAufAnalyse() async { while analyse != nil { await analyse?.value }; while motivLauf != nil { await motivLauf?.value }; await gruppierung?.value }
 
     // MARK: Ansichten rechnen
     private func rechnen() {
         var ms: [Monat] = [], wo: [String: Int] = [:], k: [Foto] = [], s: [Foto] = []
         var l: [Ort: [Foto]] = [.screenshots: [], .videos: [], .gross: [], .unscharf: []]
-        var monat: String?
+        var monat: String?, nurMotiv = 0
+        if case .motiv(let x) = ort { nurMotiv = 1 << x.rawValue }
+        var ml = [[Foto]](repeating: [], count: Motiv.allCases.count)
         if case .monat(let m) = ort { monat = m }
         var passt = [Bool](repeating: false, count: zufall ? fotos.count : 0)
         for (stelle, f) in fotos.enumerated() {
@@ -169,8 +226,11 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
             if e == .weg { k.append(f) }
             guard e == nil else { continue }
             ms[i].offen += 1
-            if monat == nil || monat == f.monat { if zufall { passt[stelle] = true } else { s.append(f) } }
+            let bits = motivStelle[stelle]
+            if monat == nil || monat == f.monat, nurMotiv == 0 || bits & nurMotiv != 0 { if zufall { passt[stelle] = true } else { s.append(f) } }
             guard !f.favorit else { continue } // Favoriten nie zum Sammellöschen anbieten.
+            var rest = bits
+            while rest != 0 { ml[rest.trailingZeroBitCount].append(f); rest &= rest - 1 }
             if f.screenshot { l[.screenshots]?.append(f) }
             if f.video { l[.videos]?.append(f) }
             if let m = merkmale[f.id] {
@@ -178,6 +238,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
                 if m.unscharf, !f.video, !f.screenshot { l[.unscharf]?.append(f) }
             }
         }
+        for x in Motiv.allCases { l[.motiv(x)] = ml[x.rawValue] }
         if zufall { s = gemischt.compactMap { passt[$0] ? fotos[$0] : nil } }
         for o in [Ort.gross, .videos] { l[o]?.sort { (merkmale[$0.id]?.bytes ?? 0) > (merkmale[$1.id]?.bytes ?? 0) } }
         if let i = s.firstIndex(where: { $0.id == vorn }) { s.insert(s.remove(at: i), at: 0) }
@@ -208,6 +269,7 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
             guard let f = da.first else { continue }
             vorn = f.id
             if case .monat(let m) = ort, m != f.monat { ort = .alle }
+            if case .motiv(let x) = ort, !motiveVon(f).contains(x) { ort = .alle }
             break
         }
         sichern()
@@ -229,5 +291,5 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
             meldung = weg.isEmpty ? "Es wurde nichts gelöscht." : "\(anzahl(weg.count)) gelöscht. In Fotos liegen sie noch unter „Zuletzt gelöscht“. Der Speicherplatz wird erst frei, wenn dieses Album geleert ist." + (weg.count < ids.count ? " \(anzahl(ids.count - weg.count)) nicht gelöscht, siehe Löschauswahl." : "")
         } catch { meldung = "Löschen hat nicht geklappt: \(error.localizedDescription)" }
     }
-    func beenden() { analyse?.cancel(); if analyse != nil { merkmaleSichern() }; ablage.fertig() }
+    func beenden() { analyse?.cancel(); motivLauf?.cancel(); if analyse != nil { merkmaleSichern() }; if motivLauf != nil { motiveSichern() }; ablage.fertig() }
 }

@@ -14,6 +14,8 @@ protocol Mediathek: AnyObject {
     func film(_ id: String) async -> AVPlayerItem?
     /// Fingerabdruck fürs Vergleichen. Lädt nichts aus dem Internet.
     func merkmal(_ f: Foto) async -> Merkmal?
+    /// Was ist zu sehen? Lädt nichts aus dem Internet. nil, wenn es kein Bild auf dem Mac gibt.
+    func motive(_ f: Foto) async -> Motive?
     /// Liefert die Kennungen, die danach wirklich nicht mehr da sind. Leer, wenn abgelehnt wurde.
     func loeschen(_ ids: [String]) async throws -> Set<String>
 }
@@ -42,11 +44,19 @@ final class AppleFotos: NSObject, Mediathek, PHPhotoLibraryChangeObserver {
         await Task.detached(priority: .userInitiated) {
             let o = PHFetchOptions()
             o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-            var liste: [Foto] = []
+            var liste: [Foto] = [], selfies = Set<String>()
+            PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumSelfPortraits, options: nil).enumerateObjects { k, _, _ in
+                PHAsset.fetchAssets(in: k, options: nil).enumerateObjects { a, _, _ in selfies.insert(a.localIdentifier) }
+            }
             PHAsset.fetchAssets(with: o).enumerateObjects { a, _, _ in
                 guard a.mediaType == .image || a.mediaType == .video, a.canPerform(.delete) else { return }
+                var arten = Motive()
+                if selfies.contains(a.localIdentifier) { arten.insert(Motive(.selfies)) }
+                if a.mediaSubtypes.contains(.photoPanorama) { arten.insert(Motive(.panoramen)) }
+                if a.burstIdentifier != nil { arten.insert(Motive(.serien)) }
+                if a.mediaType == .video, a.mediaSubtypes.rawValue & 1 << 19 != 0 { arten.insert(Motive(.aufnahmen)) } // Bildschirmaufnahme, von Apple nicht benannt.
                 liste.append(Foto(id: a.localIdentifier, datum: a.creationDate, video: a.mediaType == .video, dauer: a.mediaType == .video ? a.duration : 0, screenshot: a.mediaSubtypes.contains(.photoScreenshot),
-                                  favorit: a.isFavorite, breite: a.pixelWidth, hoehe: a.pixelHeight, geaendert: a.modificationDate?.timeIntervalSince1970 ?? 0))
+                                  favorit: a.isFavorite, breite: a.pixelWidth, hoehe: a.pixelHeight, geaendert: a.modificationDate?.timeIntervalSince1970 ?? 0, arten: arten))
             }
             return liste
         }.value
@@ -69,11 +79,22 @@ final class AppleFotos: NSObject, Mediathek, PHPhotoLibraryChangeObserver {
             }
         }
     }
+    private func lokal(_ a: PHAsset, _ seite: CGFloat) async -> NSImage? {
+        if let b = await holen(a, seite, .highQualityFormat, netz: false) { return b }
+        return await holen(a, seite, .fastFormat, netz: false)
+    }
+    func motive(_ f: Foto) async -> Motive? {
+        guard let a = asset(f.id), let b = await lokal(a, 640) else { return nil }
+        return await Task.detached(priority: .utility) {
+            guard let c = b.cgImage(forProposedRect: nil, context: nil, hints: nil), var m = erkenne(c) else { return nil }
+            // Ältere Bildschirmaufnahmen erkennt man nur am Dateinamen.
+            if f.video, PHAssetResource.assetResources(for: a).contains(where: { r in ["RPReplay", "ScreenRecording", "Screen Recording", "Bildschirmaufnahme"].contains { r.originalFilename.hasPrefix($0) } }) { m.insert(Motive(.aufnahmen)) }
+            return m
+        }.value
+    }
     func merkmal(_ f: Foto) async -> Merkmal? {
         guard let a = asset(f.id) else { return nil }
-        var b = await holen(a, 256, .highQualityFormat, netz: false)
-        if b == nil { b = await holen(a, 256, .fastFormat, netz: false) }
-        guard let b else { return nil }
+        guard let b = await lokal(a, 256) else { return nil }
         return await Task.detached(priority: .utility) {
             guard let c = b.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
             return bildMerkmal(c, bytes: Self.bytes(a), stand: f.geaendert)
@@ -143,7 +164,13 @@ final class ProbeFotos: Mediathek {
             neu(Bauplan(motiv: m + 50, weich: true))
             neu(Bauplan(motiv: m + 60), breite: 4000); neu(Bauplan(motiv: m + 60), favorit: true, breite: 2000)
         }
+        for i in fotos.indices { fotos[i].arten = [6: Motive(.selfies), 7: Motive(.serien), 13: Motive(.aufnahmen), 15: Motive(.panoramen)][i % 17] ?? Motive() }
     }
+    /// Welche Motive Bild Nummer n einer Runde haben soll. Erkannt wird hier nichts, das prüft ein eigener Test mit echten Fotos.
+    static let vorgabe: [Int: Motive] = [0: Motive(.gebaeude), 1: Motive(.landschaft, .gebaeude), 2: Motive(.tiere), 3: Motive(.essen), 4: Motive(.pflanzen), 5: Motive(.fahrzeuge), 6: Motive(.person), 7: Motive(.person), 8: Motive(.person), 9: Motive(.gruppe), 10: Motive(.gruppe), 14: Motive(.dokumente), 15: Motive(.landschaft)]
+    static func anzahl(_ m: Motiv) -> Int { m.bekannt ? 1 : vorgabe.values.filter { $0.hat(m) }.count }
+    private func nummer(_ id: String) -> Int { (Int(id.split(separator: "-").last ?? "") ?? 0) % 17 }
+    func motive(_ f: Foto) async -> Motive? { Self.vorgabe[nummer(f.id)] ?? Motive() }
     func zugriff() async -> Zugriff { .ja }
     func laden() async -> [Foto] { fotos }
     /// Ein echter kleiner Film: 8 Sekunden, das Bild wandert.

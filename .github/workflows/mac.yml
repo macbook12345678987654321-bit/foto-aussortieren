@@ -22,6 +22,10 @@ jobs:
       - name: Bauen
         if: success() || failure()
         run: mac/bauen.sh && codesign --verify --strict "mac/bau/Fotos aussortieren.app" && lipo -info "mac/bau/Fotos aussortieren.app/Contents/MacOS/FotosAussortieren"
+      - name: Motive auf echten Fotos
+        if: success() || failure()
+        timeout-minutes: 6
+        run: mac/testbilder.sh "$RUNNER_TEMP/motive" && mac/bauen.sh test --motive "$RUNNER_TEMP/motive" --liste
       - name: Oberfläche, jede Seite
         if: success() || failure()
         run: |

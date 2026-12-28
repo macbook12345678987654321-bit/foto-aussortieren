@@ -34,6 +34,20 @@ struct Raster {
     }
 }
 
+/// Bildgröße in allen Bilderlisten: Schieber, ⌘+ und ⌘−.
+struct Groessenregler: View {
+    @AppStorage("bildgroesse") private var groesse = 150.0
+    static let bereich = 100.0...700.0
+    var body: some View {
+        HStack(spacing: 6) {
+            Button { setze(groesse / 1.3) } label: { Image(systemName: "photo").font(.caption) }.keyboardShortcut("-", modifiers: .command).help("Bilder kleiner (⌘−)").accessibilityLabel("Bilder kleiner")
+            Slider(value: $groesse, in: Self.bereich).frame(width: 130).accessibilityLabel("Bildgröße")
+            Button { setze(groesse * 1.3) } label: { Image(systemName: "photo").font(.title3) }.keyboardShortcut("+", modifiers: .command).help("Bilder größer (⌘+)").accessibilityLabel("Bilder größer")
+        }.buttonStyle(.plain).foregroundStyle(.secondary).fixedSize()
+    }
+    private func setze(_ g: Double) { groesse = min(Self.bereich.upperBound, max(Self.bereich.lowerBound, g)) }
+}
+
 struct Uebersicht: View {
     @EnvironmentObject var m: Modell
     var body: some View {
@@ -90,7 +104,7 @@ struct Kachel: View {
     var gewaehlt: Bool?
     var bestes = false
     var body: some View {
-        Color.gray.opacity(0.2).frame(width: seite, height: seite).overlay { Bild(id: foto.id, seite: 320, fuellen: true).allowsHitTesting(false) }.clipped()
+        Color.gray.opacity(0.2).frame(width: seite, height: seite).overlay { Bild(id: foto.id, seite: seite <= 220 ? 320 : seite <= 440 ? 900 : 1600, fuellen: seite < 260).allowsHitTesting(false) }.clipped()
             .overlay { if gewaehlt == true { Color.red.opacity(0.18) } }
             .overlay(alignment: .topTrailing) {
                 if let gewaehlt { Image(systemName: gewaehlt ? "trash.circle.fill" : "circle").font(.title2).foregroundStyle(.white, gewaehlt ? Color.red : Color.black.opacity(0.4)).shadow(radius: 2).padding(6) }
@@ -156,13 +170,14 @@ struct Kategorie: View {
     let ort: Ort
     @State private var wahl = Set<String>()
     @State private var letzte: String?
+    @AppStorage("bildgroesse") private var groesse = 150.0
     var body: some View {
         let l = m.listen[ort] ?? [], aktiv = l.filter { wahl.contains($0.id) }
         if l.isEmpty { Leer(motiv: istMotiv) } else {
             Rollfeld { b in
-                let r = Raster(b, mindestens: 150)
+                let r = Raster(b, mindestens: groesse)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(info(ort).name).font(.largeTitle.bold())
+                    HStack { Text(info(ort).name).font(.largeTitle.bold()); Spacer(); Groessenregler() }
                     Text("\(info(ort).text) Klicken wählt aus, mit ⇧ einen ganzen Bereich. Favoriten fehlen hier absichtlich.").foregroundStyle(.secondary)
                     LazyVGrid(columns: r.spalten, alignment: .leading, spacing: 8) {
                         ForEach(l) { f in Wahlkachel(foto: f, seite: r.seite, gewaehlt: wahl.contains(f.id), klick: { klick(f.id, l) }, lupe: { m.blick = Blick(foto: f, nein: "Schließen", ja: "In die Löschauswahl") { m.markiere([f.id], .weg) } }) }
@@ -195,6 +210,7 @@ struct Gruppen: View {
     let ort: Ort
     /// Nur was vom Vorschlag abweicht.
     @State private var anders: [String: Bool] = [:]
+    @AppStorage("bildgroesse") private var groesse = 150.0
     private func gewaehlt(_ g: [Foto]) -> [String] { let v = m.vorschlag(g); return g.map(\.id).filter { anders[$0] ?? v.contains($0) } }
     var body: some View {
         let gs = m.gruppen[ort] ?? []
@@ -205,7 +221,10 @@ struct Gruppen: View {
                     Text("\(info(ort).text) Rot markierte kommen in die Löschauswahl, klicken ändert die Auswahl.").foregroundStyle(.secondary)
                 }
                 Spacer()
-                if ort == .aehnlich { Picker("Vergleich", selection: $m.strenge) { ForEach(Strenge.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).frame(width: 260) }
+                VStack(alignment: .trailing, spacing: 10) {
+                    Groessenregler()
+                    if ort == .aehnlich { Picker("Vergleich", selection: $m.strenge) { ForEach(Strenge.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).frame(width: 260) }
+                }
             }.padding(18)
             if gs.isEmpty { Leer() } else {
                 Rollfeld { b in
@@ -223,7 +242,7 @@ struct Gruppen: View {
         }
     }
     private func gruppe(_ g: [Foto], _ breite: CGFloat) -> some View {
-        let w = gewaehlt(g), best = m.bestesFoto(g), r = Raster(breite - 28, mindestens: 150, hoechstens: 220)
+        let w = gewaehlt(g), best = m.bestesFoto(g), r = Raster(breite - 28, mindestens: groesse, hoechstens: groesse * 1.45)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(g.first?.datum.map { $0.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE"))) } ?? "Ohne Datum").font(.headline)

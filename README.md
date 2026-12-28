@@ -39,6 +39,7 @@ Nimm `git clone` und nicht „Download ZIP“: Bei Dateien aus dem Browser warnt
 | **Herz** | Taste F oder das Herz oben markiert das Bild als Favorit, auch in der Fotos-App. Favoriten werden nie zum Sammellöschen angeboten |
 | **Duplikate** | Gleiche Bilder in der ganzen Mediathek, auch verkleinerte Kopien. Alles außer dem besten ist vorgemerkt |
 | **Ähnliche** | Fast gleiche Fotos, höchstens 10 Minuten auseinander. Vergleich in drei Stufen: streng, normal, locker |
+| **Größer und kleiner** | Schieber oben rechts oder ⌘+ und ⌘− ändern die Bildgröße. In der großen Ansicht (Lupe) zoomst du mit + und −, Spreizen oder Doppelklick, Ziehen verschiebt den Ausschnitt |
 | **Screenshots, Videos, Große Dateien** | Einzeln, als Bereich (⇧) oder alle auswählen |
 | **Motive** | Selfies, eine Person, mehrere Personen, Gebäude und Stadt, Landschaft, Tiere, Essen, Pflanzen, Fahrzeuge, Dokumente, Panoramen, Serien- und Bildschirmaufnahmen. Jede Gruppe lässt sich gesammelt auswählen oder einzeln durchwischen |
 | **Vielleicht unscharf** | Nur ein Hinweis, bitte selbst ansehen |

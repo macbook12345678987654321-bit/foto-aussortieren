@@ -42,7 +42,7 @@ struct Davor: View {
                 }
             } else if let b = m.blick {
                 VStack(spacing: 12) {
-                    MitNachbarn(foto: b.foto, klickbar: false) { Karte(foto: b.foto, zug: .zero) }
+                    MitNachbarn(foto: b.foto, klickbar: false) { Karte(foto: b.foto, zug: .zero, zoombar: true) }
                     Vergleichszeile(foto: b.foto)
                     HStack {
                         Button(b.nein) { m.blick = nil }.keyboardShortcut(.cancelAction)
@@ -112,13 +112,53 @@ struct Bild: View {
     var fuellen = false
     @State private var bild: NSImage?
     @State private var fehlt = false
+    @State private var geladen: String?
     var body: some View {
         ZStack {
             if let bild { Image(nsImage: bild).resizable().aspectRatio(contentMode: fuellen ? .fill : .fit) }
             else if fehlt { Label("Nicht ladbar. Vielleicht fehlt die Verbindung zu iCloud.", systemImage: "exclamationmark.icloud").foregroundStyle(.secondary).padding() }
             else { ProgressView().controlSize(.small) }
         }
-        .task(id: id) { let b = await m.mediathek.bild(id, seite: seite); bild = b; fehlt = b == nil }
+        // Beim Vergrößern bleibt das alte Bild stehen, bis das schärfere da ist.
+        .task(id: "\(id) \(Int(seite))") {
+            let b = await m.mediathek.bild(id, seite: seite)
+            guard !Task.isCancelled, b != nil || geladen != id else { return }
+            bild = b; fehlt = b == nil; geladen = id
+        }
+    }
+}
+
+/// Bild zum Hineinzoomen: Tasten + und −, spreizen, doppelklicken. Ziehen verschiebt den Ausschnitt.
+struct Zoombild: View {
+    @EnvironmentObject var m: Modell
+    let id: String
+    @State private var lage = CGSize.zero
+    @State private var anfang: CGSize?
+    @State private var start: Double?
+    var body: some View {
+        GeometryReader { g in
+            Bild(id: id, seite: m.zoom > 1.2 ? 4000 : 1800).frame(width: g.size.width, height: g.size.height)
+                .scaleEffect(m.zoom).offset(grenze(lage, g.size))
+                .frame(width: g.size.width, height: g.size.height).clipped().contentShape(Rectangle())
+                .onTapGesture(count: 2) { m.zoom = m.zoom > 1 ? 1 : 2.5 }
+                .gesture(DragGesture(minimumDistance: 2).onChanged { z in
+                    let a = anfang ?? grenze(lage, g.size); anfang = a
+                    lage = grenze(CGSize(width: a.width + z.translation.width, height: a.height + z.translation.height), g.size)
+                }.onEnded { _ in anfang = nil })
+                .simultaneousGesture(MagnificationGesture().onChanged { v in let s = start ?? m.zoom; start = s; m.zoom = s * v }.onEnded { _ in start = nil })
+        }
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 10) {
+                Button { m.zoom /= 1.5 } label: { Image(systemName: "minus.magnifyingglass") }.keyboardShortcut("-", modifiers: []).disabled(m.zoom <= 1).help("Kleiner (−)")
+                Text("\(Int((m.zoom * 100).rounded())) %").font(.caption).monospacedDigit().frame(width: 48)
+                Button { m.zoom *= 1.5 } label: { Image(systemName: "plus.magnifyingglass") }.keyboardShortcut("+", modifiers: []).disabled(m.zoom >= 8).help("Größer (+)")
+            }.buttonStyle(.plain).padding(.horizontal, 12).padding(.vertical, 6).background(.regularMaterial, in: Capsule()).padding(8)
+        }
+        .onChange(of: id) { _ in lage = .zero }
+    }
+    private func grenze(_ l: CGSize, _ s: CGSize) -> CGSize {
+        let x = (m.zoom - 1) * s.width / 2, y = (m.zoom - 1) * s.height / 2
+        return CGSize(width: min(x, max(-x, l.width)), height: min(y, max(-y, l.height)))
     }
 }
 
@@ -138,12 +178,13 @@ struct Karte: View {
     @EnvironmentObject var m: Modell
     let foto: Foto
     let zug: CGSize
+    var zoombar = false
     @State private var film: AVPlayer?
     @State private var filmLaedt = false
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 16).fill(Color(nsColor: .controlBackgroundColor))
-            if let film { Filmfenster(film: film).padding(8) } else { Bild(id: foto.id, seite: 1800).padding(8) }
+            if let film { Filmfenster(film: film).padding(8) } else if zoombar && !foto.video { Zoombild(id: foto.id).padding(8) } else { Bild(id: foto.id, seite: 1800).padding(8) }
             if foto.video && film == nil {
                 Button { filmLaedt = true } label: {
                     Label(filmLaedt ? "Lädt …" : "Video, \(Duration.seconds(foto.dauer).formatted(.time(pattern: .minuteSecond)))", systemImage: "play.fill").padding(6)
@@ -313,12 +354,13 @@ final class Eingabe {
 
 struct Loeschauswahl: View {
     @EnvironmentObject var m: Modell
+    @AppStorage("bildgroesse") private var groesse = 150.0
     var body: some View {
         if m.korb.isEmpty { Text("Die Löschauswahl ist leer. Markierte Bilder landen hier, gelöscht wird erst danach.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) } else {
             Rollfeld { b in
-                let r = Raster(b, mindestens: 130, abstand: 6)
+                let r = Raster(b, mindestens: groesse - 20, abstand: 6)
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Löschauswahl").font(.largeTitle.bold())
+                    HStack { Text("Löschauswahl").font(.largeTitle.bold()); Spacer(); Groessenregler() }
                     Text("\(anzahl(m.korb.count))\(m.bytes(m.korb) > 0 ? ", etwa \(groesse(m.bytes(m.korb)))" : ""). Noch ist nichts gelöscht, das passiert erst mit dem roten Knopf unten. Klick eine an, um sie anzusehen oder zu behalten.")
                     LazyVGrid(columns: r.spalten, alignment: .leading, spacing: 6) {
                         ForEach(m.korb) { f in

@@ -20,7 +20,7 @@ jobs:
         # Die anderen Macs (auch Apple-Chip) bekommt GitHub meist nicht frei: nur von Hand anstoßen.
         mac: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-15-intel","macos-26-intel","macos-15","macos-26"]' || '["macos-26-intel"]') }}
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Regeln und Ablauf
@@ -34,7 +34,7 @@ jobs:
         run: |
           mkdir -p bilder
           "mac/bau/Fotos aussortieren.app/Contents/MacOS/FotosAussortieren" --selbsttest "$PWD/bilder" & pid=$!
-          ( sleep 240; kill -9 $pid ) 2>/dev/null & 
+          ( sleep 360; kill -9 $pid ) 2>/dev/null & 
           wait $pid
       # Auf GitHubs Macs hängt Apple Fotos schon beim ersten Start. Deshalb nur von Hand anstoßen, wenn sich das ändert.
       - name: Echte Fotos-Mediathek
@@ -106,7 +106,7 @@ jobs:
           codesign --verify --strict "$app" && echo "ok   Klon: Signatur gültig"
           if xattr -r "$app" | grep -q quarantine; then echo "error: Quarantäne"; exit 1; else echo "ok   Klon: keine Quarantäne, also keine Warnung"; fi
           open -W --stdout klon.log --stderr klon.log "$app" --args --selbsttest - & pid=$!
-          ( sleep 300; pkill -9 -x FotosAussortieren ) & 
+          ( sleep 420; pkill -9 -x FotosAussortieren ) & 
           wait $pid || true
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i FotosAus && { echo 'error: Absturzbericht gefunden'; exit 1; } || echo 'ok   Klon: kein Absturzbericht'
           cat klon.log; grep -q "Selbsttest bestanden" klon.log && echo "ok   Klon: App per Doppelklick-Weg gestartet und alles bestanden"

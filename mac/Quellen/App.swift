@@ -74,6 +74,7 @@ final class Helfer: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(nanoseconds: 60_000_000)
             }
             @MainActor func klick(_ x: Double, _ y: Double) async { await maus(.leftMouseDown, x, y); await maus(.leftMouseUp, x, y); try? await Task.sleep(nanoseconds: 500_000_000) }
+            UserDefaults.standard.set(150.0, forKey: "bildgroesse")
             for (o, n) in [(Ort.uebersicht, "01-uebersicht"), (.duplikate, "02-duplikate"), (.aehnlich, "03-aehnlich"), (.videos, "05-videos"), (.gross, "06-gross"), (.unscharf, "07-unscharf"), (.alle, "08-wischen")] { await zeige(o, n) }
 
             let links = String(UnicodeScalar(NSLeftArrowFunctionKey) ?? " "), rechts = String(UnicodeScalar(NSRightArrowFunctionKey) ?? " "), offen = m.stapel.count
@@ -145,6 +146,30 @@ final class Helfer: NSObject, NSApplicationDelegate {
             }
             for _ in 0..<schritte { m.zurueck() }
             pruefe(m.korb.isEmpty, "Videos: alles zurückgenommen")
+
+            // Bildgröße und Zoom.
+            UserDefaults.standard.set(150.0, forKey: "bildgroesse")
+            m.ort = .aehnlich; try? await Task.sleep(nanoseconds: 800_000_000)
+            for _ in 0..<3 { await taste(24, "+", .command) }
+            pruefe(UserDefaults.standard.double(forKey: "bildgroesse") > 300, "⌘+ macht die Bilder größer (\(Int(UserDefaults.standard.double(forKey: "bildgroesse"))))")
+            await zeige(.aehnlich, "23-aehnlich-gross")
+            for _ in 0..<9 { await taste(27, "-", .command) }
+            pruefe(UserDefaults.standard.double(forKey: "bildgroesse") == 100, "⌘− macht die Bilder kleiner"); await zeige(.aehnlich, "23b-aehnlich-klein")
+            for o in [Ort.aehnlich, .duplikate, .screenshots] {
+                m.ort = o
+                for g in stride(from: 100.0, through: 700, by: 25) { UserDefaults.standard.set(g, forKey: "bildgroesse"); try? await Task.sleep(nanoseconds: 40_000_000) }
+                pruefe(NSApp.windows.contains { $0.isVisible }, "Alle Bildgrößen auf Seite \(o)")
+            }
+            UserDefaults.standard.set(150.0, forKey: "bildgroesse")
+            m.ort = .aehnlich
+            if let f = m.gruppen[.aehnlich]?.first?.first {
+                m.blick = Blick(foto: f, nein: "Schließen", ja: "Dieses behalten") {}; try? await Task.sleep(nanoseconds: 500_000_000)
+                await taste(24, "+"); await taste(24, "+"); pruefe(m.zoom > 2.2 && m.zoom < 2.3, "Taste + zoomt (\(m.zoom))")
+                await maus(.leftMouseDown, 0.5, 0.4); for i in 1...6 { await maus(.leftMouseDragged, 0.5 + Double(i) * 0.02, 0.4) }; await maus(.leftMouseUp, 0.62, 0.4)
+                try? await Task.sleep(nanoseconds: 500_000_000); knips("24-zoom"); pruefe(m.blick != nil && m.zoom > 2.2, "Ausschnitt verschieben")
+                await taste(27, "-"); await taste(27, "-"); await taste(27, "-"); pruefe(m.zoom == 1, "Taste − zoomt zurück")
+                m.zoom = 99; pruefe(m.zoom == 8, "Zoom begrenzt"); await taste(53, "\u{1b}"); pruefe(m.blick == nil && m.zoom == 1, "Große Ansicht geschlossen, Zoom zurückgesetzt")
+            }
 
             // Reihenfolgen, Jahr, An diesem Tag, Herz.
             m.folge = .gross; await zeige(.alle, "19-groesste-zuerst"); pruefe(m.stapel.first?.video == true, "Größte zuerst")

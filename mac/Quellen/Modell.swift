@@ -31,7 +31,9 @@ struct Blick { let foto: Foto, nein: String, ja: String, tun: @MainActor () -> V
     var jetzt: () -> Date = { Date() }
     @Published var meldung: String?
     @Published var frage: Frage?
-    @Published var blick: Blick?
+    @Published var blick: Blick? { didSet { zoom = 1 } }
+    /// Vergrößerung in der großen Ansicht.
+    @Published var zoom = 1.0 { didSet { let g = min(8, max(1, zoom)); if zoom != g { zoom = g } } }
     var verdeckt: Bool { meldung != nil || frage != nil || blick != nil }
     let mediathek: Mediathek
     private let ablage: Ablage

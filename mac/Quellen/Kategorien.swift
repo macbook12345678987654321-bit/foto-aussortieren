@@ -36,16 +36,16 @@ struct Raster {
 
 /// Bildgröße in allen Bilderlisten: Schieber, ⌘+ und ⌘−.
 struct Groessenregler: View {
-    @AppStorage("bildgroesse") private var groesse = 150.0
+    @AppStorage("bildgroesse") private var kachelgroesse = 150.0
     static let bereich = 100.0...700.0
     var body: some View {
         HStack(spacing: 6) {
-            Button { setze(groesse / 1.3) } label: { Image(systemName: "photo").font(.caption) }.keyboardShortcut("-", modifiers: .command).help("Bilder kleiner (⌘−)").accessibilityLabel("Bilder kleiner")
-            Slider(value: $groesse, in: Self.bereich).frame(width: 130).accessibilityLabel("Bildgröße")
-            Button { setze(groesse * 1.3) } label: { Image(systemName: "photo").font(.title3) }.keyboardShortcut("+", modifiers: .command).help("Bilder größer (⌘+)").accessibilityLabel("Bilder größer")
+            Button { setze(kachelgroesse / 1.3) } label: { Image(systemName: "photo").font(.caption) }.keyboardShortcut("-", modifiers: .command).help("Bilder kleiner (⌘−)").accessibilityLabel("Bilder kleiner")
+            Slider(value: $kachelgroesse, in: Self.bereich).frame(width: 130).accessibilityLabel("Bildgröße")
+            Button { setze(kachelgroesse * 1.3) } label: { Image(systemName: "photo").font(.title3) }.keyboardShortcut("+", modifiers: .command).help("Bilder größer (⌘+)").accessibilityLabel("Bilder größer")
         }.buttonStyle(.plain).foregroundStyle(.secondary).fixedSize()
     }
-    private func setze(_ g: Double) { groesse = min(Self.bereich.upperBound, max(Self.bereich.lowerBound, g)) }
+    private func setze(_ g: Double) { kachelgroesse = min(Self.bereich.upperBound, max(Self.bereich.lowerBound, g)) }
 }
 
 struct Uebersicht: View {
@@ -170,12 +170,12 @@ struct Kategorie: View {
     let ort: Ort
     @State private var wahl = Set<String>()
     @State private var letzte: String?
-    @AppStorage("bildgroesse") private var groesse = 150.0
+    @AppStorage("bildgroesse") private var kachelgroesse = 150.0
     var body: some View {
         let l = m.listen[ort] ?? [], aktiv = l.filter { wahl.contains($0.id) }
         if l.isEmpty { Leer(motiv: istMotiv) } else {
             Rollfeld { b in
-                let r = Raster(b, mindestens: groesse)
+                let r = Raster(b, mindestens: kachelgroesse)
                 VStack(alignment: .leading, spacing: 10) {
                     HStack { Text(info(ort).name).font(.largeTitle.bold()); Spacer(); Groessenregler() }
                     Text("\(info(ort).text) Klicken wählt aus, mit ⇧ einen ganzen Bereich. Favoriten fehlen hier absichtlich.").foregroundStyle(.secondary)
@@ -210,7 +210,7 @@ struct Gruppen: View {
     let ort: Ort
     /// Nur was vom Vorschlag abweicht.
     @State private var anders: [String: Bool] = [:]
-    @AppStorage("bildgroesse") private var groesse = 150.0
+    @AppStorage("bildgroesse") private var kachelgroesse = 150.0
     private func gewaehlt(_ g: [Foto]) -> [String] { let v = m.vorschlag(g); return g.map(\.id).filter { anders[$0] ?? v.contains($0) } }
     var body: some View {
         let gs = m.gruppen[ort] ?? []
@@ -242,7 +242,7 @@ struct Gruppen: View {
         }
     }
     private func gruppe(_ g: [Foto], _ breite: CGFloat) -> some View {
-        let w = gewaehlt(g), best = m.bestesFoto(g), r = Raster(breite - 28, mindestens: groesse, hoechstens: groesse * 1.45)
+        let w = gewaehlt(g), best = m.bestesFoto(g), r = Raster(breite - 28, mindestens: kachelgroesse, hoechstens: kachelgroesse * 1.45)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(g.first?.datum.map { $0.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "de_DE"))) } ?? "Ohne Datum").font(.headline)

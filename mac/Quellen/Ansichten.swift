@@ -354,11 +354,11 @@ final class Eingabe {
 
 struct Loeschauswahl: View {
     @EnvironmentObject var m: Modell
-    @AppStorage("bildgroesse") private var groesse = 150.0
+    @AppStorage("bildgroesse") private var kachelgroesse = 150.0
     var body: some View {
         if m.korb.isEmpty { Text("Die Löschauswahl ist leer. Markierte Bilder landen hier, gelöscht wird erst danach.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) } else {
             Rollfeld { b in
-                let r = Raster(b, mindestens: groesse - 20, abstand: 6)
+                let r = Raster(b, mindestens: kachelgroesse - 20, abstand: 6)
                 VStack(alignment: .leading, spacing: 12) {
                     HStack { Text("Löschauswahl").font(.largeTitle.bold()); Spacer(); Groessenregler() }
                     Text("\(anzahl(m.korb.count))\(m.bytes(m.korb) > 0 ? ", etwa \(groesse(m.bytes(m.korb)))" : ""). Noch ist nichts gelöscht, das passiert erst mit dem roten Knopf unten. Klick eine an, um sie anzusehen oder zu behalten.")
